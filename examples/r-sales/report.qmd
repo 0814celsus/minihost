@@ -1,0 +1,36 @@
+---
+title: "Sales report"
+format:
+  html:
+    embed-resources: true
+execute:
+  echo: false
+---
+
+```{r}
+sales_file <- Sys.getenv("SALES_FILE", "/data/sales.csv")
+has_data <- file.exists(sales_file)
+if (has_data) {
+  sales <- read.csv(sales_file)
+  sales$date <- as.Date(sales$date)
+}
+```
+
+Rendered `r format(Sys.time(), "%Y-%m-%d %H:%M %Z")`.
+
+```{r}
+#| results: asis
+if (!has_data) cat("No data yet. The report fills in after the first run of the **refresh-data** job.")
+```
+
+```{r}
+#| fig-alt: "Total daily revenue over the last 90 days"
+if (has_data) {
+  daily <- aggregate(revenue ~ date, sales, sum)
+  plot(daily$date, daily$revenue, type = "l", lwd = 2, xlab = "", ylab = "Revenue (all regions)")
+}
+```
+
+```{r}
+if (has_data) knitr::kable(aggregate(revenue ~ region, sales, sum), digits = 0, format.args = list(big.mark = ","))
+```

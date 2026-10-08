@@ -1,0 +1,36 @@
+{% macro badge(status) -%}
+<span class="badge s-{{ status }}">{{ status | replace("_", " ") }}</span>
+{%- endmacro %}
+
+{% macro csrf_field() -%}
+<input type="hidden" name="csrf" value="{{ csrf }}">
+{%- endmacro %}
+
+{% macro post_button(action, label, cls="", confirm=None) -%}
+<form class="inline" method="post" action="{{ action }}" {% if confirm %}onsubmit="return confirm('{{ confirm }}')"{% endif %}>
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <button type="submit" class="{{ cls }}">{{ label }}</button>
+</form>
+{%- endmacro %}
+
+{# Static log when finished, otherwise streamed via server-sent events. #}
+{% macro log_view(log_text, stream_url) -%}
+{% if log_text is not none %}
+<pre class="log" id="log">{{ log_text }}</pre>
+<script>const l = document.getElementById('log'); l.scrollTop = l.scrollHeight;</script>
+{% else %}
+<pre class="log" id="log"></pre>
+<script>
+  (function () {
+    const pre = document.getElementById('log');
+    const es = new EventSource('{{ stream_url }}');
+    es.onmessage = (e) => {
+      const stick = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 30;
+      pre.textContent += JSON.parse(e.data);
+      if (stick) pre.scrollTop = pre.scrollHeight;
+    };
+    es.addEventListener('done', () => { es.close(); setTimeout(() => location.reload(), 500); });
+  })();
+</script>
+{% endif %}
+{%- endmacro %}

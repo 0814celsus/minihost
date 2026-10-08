@@ -1,0 +1,23 @@
+---
+title: "Monthly sales summary"
+output:
+  html_document:
+    self_contained: true
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(echo = FALSE)
+sales_file <- Sys.getenv("SALES_FILE", "/data/sales.csv")
+```
+
+Rendered `r format(Sys.time(), "%Y-%m-%d %H:%M %Z")`.
+
+```{r}
+if (file.exists(sales_file)) {
+  sales <- read.csv(sales_file)
+  sales$month <- substr(sales$date, 1, 7)
+  knitr::kable(aggregate(revenue ~ month + region, sales, sum), digits = 0)
+} else {
+  cat("No data yet: run the refresh-data job.")
+}
+```

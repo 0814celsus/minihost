@@ -1,0 +1,24 @@
+# One repo, three things: an hourly job writes /data/sales.csv, the Shiny app
+# reads it, and the Quarto report is re-rendered after every successful job run.
+runtime = "r"
+
+[app]
+entrypoint = "app.R"
+idle_timeout = "20m"
+memory = "1g"
+
+[[docs]]
+path = "report.qmd"
+
+[[docs]]                     # schedule it in the UI, e.g. monthly on the 1st
+path = "monthly.Rmd"
+
+[[jobs]]
+name = "refresh-data"
+command = ["Rscript", "jobs/refresh.R"]
+schedule = "0 * * * *"
+timeout = "10m"
+render_docs_after = true
+
+[env]
+SALES_FILE = "/data/sales.csv"

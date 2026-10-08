@@ -1,0 +1,30 @@
+{# Shared fields for creating a project and editing its settings. `f` is a dict or Project. #}
+<label for="git_url">Git repository</label>
+<input type="text" id="git_url" name="git_url" value="{{ f.git_url or '' }}" required
+       placeholder="https://git.example.com/me/sales.git  ·  git@host:me/sales.git  ·  /var/lib/platform/git/sales.git">
+<div class="help">The repository root must contain a <code>platform.toml</code>.</div>
+<label for="branch">Branch</label>
+<input type="text" id="branch" name="branch" value="{{ f.branch or 'main' }}">
+<details style="margin-top: 14px">
+  <summary>Credentials for private repositories</summary>
+  <label for="git_username">HTTPS username</label>
+  <input type="text" id="git_username" name="git_username" value="{{ f.git_username or '' }}" placeholder="git" autocomplete="off">
+  <div class="help">GitHub: <code>x-access-token</code>, GitLab: <code>oauth2</code>, Gitea: your username.</div>
+  <label for="git_token">HTTPS access token</label>
+  <input type="password" id="git_token" name="git_token" autocomplete="off" placeholder="{{ 'stored – leave empty to keep' if f.git_token_enc else '' }}">
+  <label for="ssh_key">SSH deploy key (private key)</label>
+  <textarea id="ssh_key" name="ssh_key" placeholder="{{ 'stored – leave empty to keep' if f.ssh_key_enc else '-----BEGIN OPENSSH PRIVATE KEY-----' }}"></textarea>
+  {% if f.git_token_enc or f.ssh_key_enc %}
+  <label class="check"><input type="checkbox" name="clear_credentials" value="true"> Remove stored credentials</label>
+  {% endif %}
+</details>
+<label for="visibility">Who can see it</label>
+<select id="visibility" name="visibility">
+  <option value="restricted" {% if f.visibility != "all_users" %}selected{% endif %}>Admins and users I grant access</option>
+  <option value="all_users" {% if f.visibility == "all_users" %}selected{% endif %}>Every logged-in user</option>
+</select>
+<label for="poll_interval">Check for new commits every … minutes</label>
+<input type="number" id="poll_interval" name="poll_interval" min="1" value="{{ f.poll_interval_minutes or f.poll_interval or '' }}" placeholder="off">
+<div class="help">Optional. Deploys automatically when the branch moves. Use this when your Git host can't reach this server with a webhook.</div>
+<label for="description">Description</label>
+<input type="text" id="description" name="description" value="{{ f.description or '' }}" placeholder="Shown on the projects page">

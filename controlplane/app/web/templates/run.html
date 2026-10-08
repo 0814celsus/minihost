@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m with context %}
+{% block title %}Run #{{ r.id }} · {{ j.name }}{% endblock %}
+{% block content %}
+<p class="small"><a href="/projects/{{ p.name }}">← {{ p.name }}</a> · <a href="/jobs/{{ j.id }}">{{ j.doc_path if j.is_report else j.name }}</a></p>
+<div class="row">
+  <h1>{{ j.doc_path if j.is_report else j.name }} · run #{{ r.id }}</h1>{{ m.badge(r.status) }}
+  <span class="spacer"></span>
+  {% if r.status == "running" %}{{ m.post_button("/runs/%d/cancel" % r.id, "Stop run", "danger", "Kill this run?") }}{% endif %}
+  {% if r.finished %}{{ m.post_button("/jobs/%d/run" % j.id, "Run again") }}{% endif %}
+</div>
+<p class="sub">
+  {{ r.trigger }} · {{ "started " ~ (r.started_at | ts) if r.started_at else "queued " ~ (r.created_at | ago) }}
+  {% if r.started_at %} · took {{ duration(r.started_at, r.finished_at) }}{% endif %}
+  {% if r.exit_code is not none %} · exit code {{ r.exit_code }}{% endif %}
+</p>
+{% if r.error %}<p class="error">{{ r.error }}</p>{% endif %}
+{{ m.log_view(log_text, "/runs/%d/log" % r.id) }}
+{% endblock %}

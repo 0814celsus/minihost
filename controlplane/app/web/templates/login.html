@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Log in · Platform{% endblock %}
+{% block content %}
+<div class="card login">
+  <h1>Log in</h1>
+  <p class="sub">Apps, reports and jobs</p>
+  {% if error %}<p class="error">{{ error }}</p>{% endif %}
+  {% if oidc_enabled %}
+  <p><a class="button primary" style="display:block; text-align:center" href="/auth/oidc/login?next={{ next | urlencode }}">{{ oidc_label }}</a></p>
+  {% endif %}
+  {% if local_enabled %}
+  {% if oidc_enabled %}<details {% if local_open %}open{% endif %}><summary class="small muted">Local account</summary>{% endif %}
+  <form method="post" action="/login">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="hidden" name="next" value="{{ next }}">
+    <label for="username">Username</label>
+    <input type="text" id="username" name="username" autocomplete="username" {% if not oidc_enabled %}autofocus{% endif %} required>
+    <label for="password">Password</label>
+    <input type="password" id="password" name="password" autocomplete="current-password" required>
+    <p><button class="{{ '' if oidc_enabled else 'primary' }}" type="submit">Log in</button></p>
+  </form>
+  {% if oidc_enabled %}</details>{% endif %}
+  {% endif %}
+</div>
+{% endblock %}

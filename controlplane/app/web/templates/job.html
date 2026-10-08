@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m with context %}
+{% block title %}{{ j.name }} · {{ p.name }}{% endblock %}
+{% block content %}
+<p class="small"><a href="/projects/{{ p.name }}">← {{ p.name }}</a></p>
+<div class="row">
+  <h1>{{ j.doc_path if j.is_report else j.name }}</h1>
+  {% if (j.schedule or j.schedule_spec) and not j.enabled %}{{ m.badge("disabled") }}{% endif %}
+  <span class="spacer"></span>
+  {{ m.post_button("/jobs/%d/run" % j.id, "Run now", "primary") }}
+  {% if j.schedule or j.schedule_spec %}{{ m.post_button("/jobs/%d/toggle" % j.id, "Pause schedule" if j.enabled else "Resume schedule") }}{% endif %}
+</div>
+<div class="card">
+  <dl class="kv">
+    {% if j.is_report %}
+    <dt>Renders</dt><dd><code>{{ j.doc_path }}</code> · <a href="/schedules/{{ j.id }}">edit schedule</a></dd>
+    <dt>Schedule</dt><dd>{% if j.spec %}{{ describe(j.spec) }}{% if next_run %} · next {{ next_run.strftime("%Y-%m-%d %H:%M %Z") }}{% endif %}{% else %}not scheduled{% endif %}</dd>
+    {% else %}
+    <dt>Command</dt><dd><code>{{ j.command | join(" ") }}</code></dd>
+    <dt>Schedule</dt><dd>{% if j.schedule %}<code>{{ j.schedule }}</code>{% if next_run %} · next {{ next_run.strftime("%Y-%m-%d %H:%M %Z") }}{% endif %}{% else %}manual only{% endif %}</dd>
+    {% endif %}
+    <dt>Limits</dt><dd>timeout {{ format_duration(j.timeout_seconds) }} · {{ j.memory }} memory</dd>
+    {% if j.render_docs_after %}<dt>After success</dt><dd>re-render and publish the project's Quarto docs</dd>{% endif %}
+  </dl>
+</div>
+<div class="card">
+  <h2>Recent runs</h2>
+  {% if not j.runs %}<p class="muted">No runs yet.</p>{% else %}
+  <table>
+    <tr><th>#</th><th>Status</th><th>Trigger</th><th>Started</th><th>Took</th><th>Exit code</th></tr>
+    {% for r in j.runs %}
+    <tr>
+      <td><a href="/runs/{{ r.id }}">{{ r.id }}</a></td>
+      <td>{{ m.badge(r.status) }}</td>
+      <td class="small">{{ r.trigger }}</td>
+      <td class="small">{{ r.started_at | ts }}</td>
+      <td class="small">{{ duration(r.started_at, r.finished_at) }}</td>
+      <td>{{ r.exit_code if r.exit_code is not none else "–" }}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% endif %}
+</div>
+{% endblock %}

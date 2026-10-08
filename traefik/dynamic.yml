@@ -1,0 +1,11 @@
+http:
+  middlewares:
+    # Every /apps/<p>/ and /docs/<p>/ request is checked by the control plane.
+    # On success the user name is passed to the app as X-Platform-User.
+    platform-auth:
+      forwardAuth:
+        address: "http://controlplane:8000/auth/verify"
+        trustForwardHeader: false
+        maxResponseBodySize: 65536
+        authResponseHeaders:
+          - X-Platform-User

@@ -1,0 +1,190 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m with context %}
+{% block title %}{{ p.name }} · Platform{% endblock %}
+{% block content %}
+{% set cur = p.current_deployment %}
+<div class="row">
+  <div>
+    <h1>{{ p.name }}</h1>
+    <p class="sub">{{ p.description or p.git_url }}</p>
+  </div>
+  <span class="spacer"></span>
+  {{ m.post_button("/projects/%s/deploy" % p.name, "Deploying…" if deploying else "Deploy latest", "primary") }}
+</div>
+
+<div class="card">
+  <dl class="kv">
+    <dt>Live version</dt>
+    <dd>{% if cur %}<code>{{ (cur.commit_sha or "")[:12] }}</code> {{ cur.commit_message or "" }} · deployed {{ cur.created_at | ago }} · <a href="/deployments/{{ cur.id }}">log</a>{% else %}<span class="muted">not deployed yet</span>{% endif %}</dd>
+    <dt>Repository</dt><dd><code>{{ p.git_url }}</code> · branch <code>{{ p.branch }}</code></dd>
+    {% if cur %}<dt>Runtime</dt><dd>{{ "R" if mf.runtime == "r" else "Python" }} · image <code>{{ cur.image_tag }}</code></dd>{% endif %}
+    <dt>Data folder</dt><dd><code>/data</code> in every container (on the host: <code>{{ data_dir }}</code>)</dd>
+  </dl>
+</div>
+
+{% if mf.app %}
+<div class="card" id="app">
+  <h2>App</h2>
+  {% include "_app_status.html" with context %}
+  <p class="muted small" style="margin-bottom:0">
+    {% if mf.app.entrypoint %}Shiny app <code>{{ mf.app.entrypoint }}</code>{% else %}<code>{{ mf.app.command | join(" ") }}</code>{% endif %}
+    · port {{ mf.app.port }} · {{ mf.app.memory }} memory · stops after {{ format_duration(mf.app.idle_timeout) }} idle
+  </p>
+</div>
+{% endif %}
+
+{% if report_rows %}
+<div class="card" id="reports">
+  <div class="row">
+    <h2 style="margin:0">Reports</h2>
+    <span class="spacer"></span>
+    {% if has_docs %}<a class="small" href="/reports/{{ p.name }}">Versions page for viewers</a>{% endif %}
+  </div>
+  <table style="margin-top: 10px">
+    <tr><th>Report</th><th>Schedule</th><th>Last render</th><th></th></tr>
+    {% for r in report_rows %}
+    <tr>
+      <td><strong>{{ r.path }}</strong> <span class="small muted">{{ r.type }}</span>
+        {% if r.missing %}<br>{{ m.badge("failed") }} <span class="small">removed from platform.toml</span>{% endif %}
+        {% if r.doc and not r.doc.render_on_deploy %}<br><span class="small muted">not rendered on deploy</span>{% endif %}</td>
+      <td class="small">{% if r.schedule %}{{ r.schedule }}
+          {% if not r.job.enabled %}<br>{{ m.badge("disabled") }}{% elif r.next %}<br><span class="muted">next {{ r.next.strftime("%a %-d %b, %H:%M %Z") }}</span>{% endif %}
+        {% else %}<span class="muted">not scheduled</span>{% endif %}</td>
+      <td>{% if r.last %}<a href="/runs/{{ r.last.id }}">{{ m.badge(r.last.status) }}</a><br><span class="small muted">{{ r.last.created_at | ago }}</span>
+          {% elif r.versions %}<span class="small muted">{{ r.versions[0].trigger }}, {{ r.versions[0].rendered_at.strftime("%-d %b %H:%M") }}</span>{% else %}<span class="muted">never</span>{% endif %}</td>
+      <td class="row" style="justify-content:flex-end">
+        {% if r.latest_url %}<a class="button" href="{{ r.latest_url }}">View</a>{% endif %}
+        {% if not r.missing %}{{ m.post_button("/jobs/%d/run" % r.job.id, "Render now") }}{% endif %}
+        <a class="button {{ '' if r.schedule else 'primary' }}" href="/schedules/{{ r.job.id }}">{{ "Edit schedule" if r.schedule else "Schedule…" }}</a>
+        {% if r.schedule %}{{ m.post_button("/jobs/%d/toggle" % r.job.id, "Pause" if r.job.enabled else "Resume") }}{% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+  </table>
+</div>
+{% endif %}
+
+{% if job_rows %}
+<div class="card" id="jobs">
+  <h2>Jobs</h2>
+  <table>
+    <tr><th>Job</th><th>Schedule</th><th>Next run</th><th>Last run</th><th></th></tr>
+    {% for row in job_rows %}{% set j = row.job %}
+    <tr>
+      <td><a href="/jobs/{{ j.id }}"><strong>{{ j.name }}</strong></a><br><code class="small">{{ j.command | join(" ") }}</code></td>
+      <td>{% if j.schedule %}<code>{{ j.schedule }}</code>{% else %}<span class="muted">manual only</span>{% endif %}
+        {% if j.schedule and not j.enabled %}<br>{{ m.badge("disabled") }}{% endif %}</td>
+      <td class="small">{% if row.next %}{{ row.next.strftime("%Y-%m-%d %H:%M %Z") }}{% else %}–{% endif %}</td>
+      <td>{% if row.last %}<a href="/runs/{{ row.last.id }}">{{ m.badge(row.last.status) }}</a><br><span class="small muted">{{ row.last.created_at | ago }}</span>{% else %}<span class="muted">never</span>{% endif %}</td>
+      <td class="row" style="justify-content:flex-end">
+        {{ m.post_button("/jobs/%d/run" % j.id, "Run now") }}
+        {% if j.schedule %}{{ m.post_button("/jobs/%d/toggle" % j.id, "Pause" if j.enabled else "Resume") }}{% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+  </table>
+</div>
+{% endif %}
+
+<div class="card" id="deployments">
+  <h2>Deployments</h2>
+  {% if not p.deployments %}<p class="muted">None yet.</p>{% else %}
+  <table>
+    <tr><th>#</th><th>Status</th><th>Commit</th><th>Trigger</th><th>When</th><th>Took</th><th></th></tr>
+    {% for d in p.deployments[:15] %}
+    <tr>
+      <td><a href="/deployments/{{ d.id }}">{{ d.id }}</a></td>
+      <td>{{ m.badge(d.status) }}{% if cur and d.id == cur.id %} <strong class="small">live</strong>{% endif %}</td>
+      <td>{% if d.commit_sha %}<code>{{ d.commit_sha[:12] }}</code> <span class="small">{{ (d.commit_message or "") | truncate(60) }}</span>{% else %}–{% endif %}</td>
+      <td class="small">{{ d.trigger }}</td>
+      <td class="small">{{ d.created_at | ago }}</td>
+      <td class="small">{{ duration(d.created_at, d.finished_at) }}</td>
+      <td>{% if d.status == "success" and (not cur or d.id != cur.id) %}{{ m.post_button("/deployments/%d/activate" % d.id, "Roll back to this", "link", "Make deployment #%d live again?" % d.id) }}{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% endif %}
+</div>
+
+<div class="two">
+  <div class="card" id="secrets">
+    <h2>Secrets</h2>
+    <p class="muted small">Passed to the app, jobs and renders as environment variables. Values are stored encrypted and never shown again. Redeploy or restart the app to apply changes to a running app.</p>
+    {% if p.secrets %}
+    <table>
+      {% for s in p.secrets %}
+      <tr><td><code>{{ s.key }}</code></td><td style="text-align:right">{{ m.post_button("/projects/%s/secrets/%s/delete" % (p.name, s.key), "Remove", "link", "Remove secret " ~ s.key ~ "?") }}</td></tr>
+      {% endfor %}
+    </table>
+    {% endif %}
+    <form method="post" action="/projects/{{ p.name }}/secrets">
+      {{ m.csrf_field() }}
+      <div class="row" style="margin-top: 10px">
+        <input type="text" name="key" placeholder="DATABASE_URL" required style="flex:1" autocomplete="off">
+        <input type="password" name="value" placeholder="value" required style="flex:1" autocomplete="off">
+        <button type="submit">Save</button>
+      </div>
+    </form>
+  </div>
+
+  <div class="card" id="access">
+    <h2>Access</h2>
+    {% if p.visibility == "all_users" %}
+      <p>Every logged-in user can see this project. Change it in Settings below.</p>
+    {% else %}
+      <p class="muted small">Admins see everything. These viewers can also see this project:</p>
+      {% if p.grants %}
+      <table>
+        {% for g in p.grants %}
+        <tr><td>{{ g.user.username }}</td><td style="text-align:right">{{ m.post_button("/projects/%s/access/%d/delete" % (p.name, g.user_id), "Revoke", "link") }}</td></tr>
+        {% endfor %}
+      </table>
+      {% else %}<p class="muted">No one yet.</p>{% endif %}
+      {% set grantable = users | rejectattr("id", "in", granted) | list %}
+      {% if grantable %}
+      <form class="row" method="post" action="/projects/{{ p.name }}/access" style="margin-top: 10px">
+        {{ m.csrf_field() }}
+        <select name="user_id" style="flex:1">{% for u in grantable %}<option value="{{ u.id }}">{{ u.username }}</option>{% endfor %}</select>
+        <button type="submit">Grant</button>
+      </form>
+      {% elif not users %}<p class="muted small"><a href="/users">Add a viewer account</a> first.</p>{% endif %}
+    {% endif %}
+  </div>
+</div>
+
+<div class="card" id="deploy-triggers">
+  <h2>Automatic deploys</h2>
+  <p>Polling: {% if p.poll_interval_minutes %}every {{ p.poll_interval_minutes }} min{% if p.last_polled_at %} (last check {{ p.last_polled_at | ago }}){% endif %}{% else %}<span class="muted">off</span>{% endif %}</p>
+  <details>
+    <summary>Webhook</summary>
+    <dl class="kv" style="margin-top: 10px">
+      <dt>URL</dt><dd><code>{{ webhook_url }}</code></dd>
+      <dt>Secret</dt><dd><code>{{ p.webhook_secret }}</code> {{ m.post_button("/projects/%s/webhook/rotate" % p.name, "rotate", "link", "Rotate the webhook secret? Existing webhooks will stop working.") }}</dd>
+    </dl>
+    <p class="help">Gitea/GitHub: content type <code>application/json</code>, secret above (signature is checked). GitLab: put the secret in "Secret token". Only pushes to <code>{{ p.branch }}</code> deploy.</p>
+    <p class="help">For a bare repository on this server, add a <code>hooks/post-receive</code> script:</p>
+    <pre class="log">#!/bin/sh
+curl -fsS -X POST -H "X-Platform-Token: {{ p.webhook_secret }}" {{ webhook_url }}</pre>
+  </details>
+</div>
+
+<div class="card" id="settings">
+  <h2>Settings</h2>
+  <form method="post" action="/projects/{{ p.name }}/settings" style="max-width: 680px">
+    {{ m.csrf_field() }}
+    {% set f = p %}
+    {% include "_project_form.html" %}
+    <p><button class="primary" type="submit">Save settings</button></p>
+  </form>
+</div>
+
+<div class="card">
+  <h2>Delete project</h2>
+  <p class="muted small">Stops the app, removes jobs, deployments, images and published docs. The data folder <code>{{ data_dir }}</code> is kept.</p>
+  <form class="row" method="post" action="/projects/{{ p.name }}/delete">
+    {{ m.csrf_field() }}
+    <input type="text" name="confirm" placeholder="type {{ p.name }} to confirm" required style="max-width: 280px" autocomplete="off">
+    <button class="danger" type="submit">Delete project</button>
+  </form>
+</div>
+{% endblock %}

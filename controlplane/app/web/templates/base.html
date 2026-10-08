@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Platform{% endblock %}</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/htmx.min.js" defer></script>
+</head>
+<body hx-headers='{"X-CSRF-Token": "{{ csrf }}"}'>
+{% if user %}
+<header class="top">
+  <div class="inner">
+    <a class="brand" href="/">Platform</a>
+    <nav>
+      <a href="/" {% if request.url.path == "/" %}class="on"{% endif %}>Projects</a>
+      {% if user.is_admin %}<a href="/users" {% if request.url.path.startswith("/users") %}class="on"{% endif %}>Users</a>{% endif %}
+    </nav>
+    <div class="who">
+      <a href="/account">{{ user.username }}</a>
+      <form class="inline" method="post" action="/logout">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <button class="link" type="submit">Log out</button>
+      </form>
+    </div>
+  </div>
+</header>
+{% endif %}
+<main>
+{% block content %}{% endblock %}
+</main>
+</body>
+</html>

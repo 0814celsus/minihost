@@ -1,0 +1,16 @@
+{% import "_macros.html" as m with context %}
+<div id="app-status" {% if state in ("starting",) %}hx-get="/projects/{{ p.name }}/partials/app" hx-trigger="every 2s" hx-swap="outerHTML"{% endif %}>
+  <div class="row">
+    {{ m.badge(state) }}
+    {% if p.app and p.app.last_activity and state == "running" %}<span class="muted small">last activity {{ p.app.last_activity | ago }}</span>{% endif %}
+    <span class="spacer"></span>
+    <a class="button" href="/apps/{{ p.name }}/">Open</a>
+    {% if state in ("running", "starting") %}
+      <button hx-post="/api/apps/{{ p.name }}/stop" hx-swap="none" hx-on::after-request="htmx.ajax('GET', '/projects/{{ p.name }}/partials/app', {target: '#app-status', swap: 'outerHTML'})">Stop</button>
+    {% else %}
+      <button hx-post="/api/apps/{{ p.name }}/start" hx-swap="none" hx-on::after-request="htmx.ajax('GET', '/projects/{{ p.name }}/partials/app', {target: '#app-status', swap: 'outerHTML'})">Start</button>
+    {% endif %}
+    <a class="button" href="/projects/{{ p.name }}/app/logs" target="_blank">Logs</a>
+  </div>
+  {% if state == "failed" and error %}<pre class="log" style="margin-top: 10px; max-height: 240px">{{ error }}</pre>{% endif %}
+</div>

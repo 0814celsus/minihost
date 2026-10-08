@@ -1,0 +1,793 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+
+<meta charset="utf-8">
+<meta name="generator" content="quarto-1.10.18">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+
+
+<title>admin</title>
+<style>
+/* Default styles provided by pandoc.
+** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+*/
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: 1.5em;}
+div.column{flex: auto;}
+@media screen {
+div.columns{gap: min(4vw, 1.5em);}
+div.column{overflow-x: auto;}
+}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+  vertical-align: middle;
+}
+/* CSS for syntax highlighting */
+html { -webkit-text-size-adjust: 100%; }
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+  { counter-reset: source-line 0; }
+pre.numberSource code > span
+  { position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+  { content: counter(source-line);
+    position: relative; left: -1em; text-align: right; vertical-align: baseline;
+    border: none; display: inline-block;
+    -webkit-touch-callout: none; -webkit-user-select: none;
+    -khtml-user-select: none; -moz-user-select: none;
+    -ms-user-select: none; user-select: none;
+    padding: 0 4px; width: 4em;
+  }
+pre.numberSource { margin-left: 3em;  padding-left: 4px; }
+div.sourceCode
+  {   }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
+</style>
+
+
+<script src="admin_files/libs/clipboard/clipboard.min.js"></script>
+<script src="admin_files/libs/quarto-html/quarto.js" type="module"></script>
+<script src="admin_files/libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="admin_files/libs/quarto-html/popper.min.js"></script>
+<script src="admin_files/libs/quarto-html/tippy.umd.min.js"></script>
+<script src="admin_files/libs/quarto-html/anchor.min.js"></script>
+<link href="admin_files/libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="admin_files/libs/quarto-html/quarto-syntax-highlighting-64a204ab8560d761af7679ceaba22944.css" rel="stylesheet" id="quarto-text-highlighting-styles">
+<script src="admin_files/libs/bootstrap/bootstrap.min.js"></script>
+<link href="admin_files/libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="admin_files/libs/bootstrap/bootstrap-59c29098e8058032afdaa21b302e5cc2.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+
+
+</head>
+
+<body class="fullcontent quarto-light">
+
+<div id="quarto-content" class="page-columns page-rows-contents page-layout-article">
+
+<main class="content" id="quarto-document-content">
+
+
+
+
+<section id="operating-the-platform" class="level1">
+<h1>Operating the platform</h1>
+<section id="components" class="level2">
+<h2 class="anchored" data-anchor-id="components">Components</h2>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 50%">
+<col style="width: 50%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Service</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>traefik</code></td>
+<td>The only exposed port (80). Routes are set by Docker labels, so app containers get routes when they start. Every <code>/apps/</code> and <code>/docs/</code> request is first checked by <code>GET controlplane:8000/auth/verify</code> (forwardAuth).</td>
+</tr>
+<tr class="even">
+<td><code>controlplane</code></td>
+<td>FastAPI app and UI. Holds the SQLite database. Builds images, runs jobs and renders, starts and stops apps. It talks to the host Docker daemon through <code>/var/run/docker.sock</code>.</td>
+</tr>
+<tr class="odd">
+<td><code>static</code></td>
+<td>Caddy, which serves rendered Quarto output from <code>/var/lib/platform/sites</code> (read-only).</td>
+</tr>
+</tbody>
+</table>
+<p>The control plane creates project containers as siblings on the <code>platform</code> network. They are labelled <code>platform.kind=app|job|render</code> and <code>platform.project=&lt;name&gt;</code>.</p>
+</section>
+<section id="where-state-lives" class="level2">
+<h2 class="anchored" data-anchor-id="where-state-lives">Where state lives</h2>
+<p>All state lives under <code>/var/lib/platform</code>. This path must be the same on the host and inside the control plane, because sibling containers bind-mount from it.</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 50%">
+<col style="width: 50%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Path</th>
+<th>Contents</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>db/platform.sqlite</code></td>
+<td>Users, projects, deployments, jobs, runs, encrypted secrets</td>
+</tr>
+<tr class="even">
+<td><code>data/&lt;project&gt;/</code></td>
+<td>Each project’s persistent <code>/data</code>. <strong>Kept when a project is deleted.</strong></td>
+</tr>
+<tr class="odd">
+<td><code>sites/&lt;project&gt;/releases/&lt;id&gt;/</code>, <code>current →</code></td>
+<td>Rendered docs. <code>current</code> is swapped atomically on publish. The last 5 releases are kept.</td>
+</tr>
+<tr class="even">
+<td><code>logs/deployments/</code>, <code>logs/runs/</code></td>
+<td>Build and run logs (the last 50 runs per job are kept)</td>
+</tr>
+<tr class="odd">
+<td><code>logs/apps/&lt;project&gt;/</code></td>
+<td>App container logs, saved whenever an app stops (the last 20 are kept)</td>
+</tr>
+<tr class="even">
+<td><code>git/</code></td>
+<td>Convenient place for bare repositories you push to over SSH</td>
+</tr>
+</tbody>
+</table>
+<p><code>.env</code> in the repository root holds <code>PLATFORM_SECRET_KEY</code>. It signs session cookies, and secrets and git credentials are encrypted with it. <strong>Back it up together with the database.</strong> If you lose it, you have to re-enter secrets and credentials. If you change it, every user is logged out.</p>
+</section>
+<section id="how-the-moving-parts-work" class="level2">
+<h2 class="anchored" data-anchor-id="how-the-moving-parts-work">How the moving parts work</h2>
+<section id="deployments" class="level3">
+<h3 class="anchored" data-anchor-id="deployments">Deployments</h3>
+<p>A deployment runs these steps: 1. Shallow-clone the branch. 2. Validate <code>platform.toml</code>. 3. Build <code>platform/&lt;project&gt;:&lt;sha&gt;-d&lt;id&gt;</code> with BuildKit, using the generated or the repo’s Dockerfile. 4. Render docs that have <code>render_on_deploy</code> into a new release. 5. Switch over: set the current deployment, sync jobs and schedules, publish docs, and restart the app if it was running.</p>
+<p>The project stays on its previous version unless steps 1–4 all succeed. The images of the last 5 successful deployments are kept. To roll back, open <strong>Roll back to this</strong> in the deployments table. Docs are re-rendered if that version’s release was pruned.</p>
+<p>These trigger a deployment: - the <strong>Deploy latest</strong> button - the webhook <code>POST /hooks/deploy/&lt;project&gt;</code>, authenticated by GitHub/Gitea signature, GitLab token or <code>X-Platform-Token</code>. The project page shows a ready-made <code>post-receive</code> hook. - polling, which runs <code>git ls-remote</code> every N minutes. It’s set per project; use it when the Git host can’t reach this server.</p>
+</section>
+<section id="jobs" class="level3">
+<h3 class="anchored" data-anchor-id="jobs">Jobs</h3>
+<p>Jobs run in <code>docker run</code> containers using the live deployment’s image. A job never overlaps with itself: if a run is still active, the next scheduled run is skipped. Up to <code>PLATFORM_MAX_CONCURRENT_JOBS</code> runs at once. Each run ends in one of three statuses: - <code>success</code> - <code>failed</code>: non-zero exit code, with the code recorded - <code>timed_out</code>: the container was killed</p>
+<p>Restarting the control plane doesn’t kill running jobs. The new process re-attaches to their containers and records the result. Runs whose container vanished are marked failed.</p>
+</section>
+<section id="apps" class="level3">
+<h3 class="anchored" data-anchor-id="apps">Apps</h3>
+<p>These steps cover the full lifecycle of an app: 1. <code>/apps/&lt;p&gt;/</code> reaches the control plane only while the app has no healthy container. The control plane then starts the container and shows a “Starting…” page that reloads once the app is up. 2. The container has a TCP healthcheck. Traefik only routes to it once it reports healthy. 3. Every minute the reaper stops apps that have been idle for longer than <code>idle_timeout</code>. An app is idle when it has had no page loads through forwardAuth and less than 4 KB of network traffic per minute (that much is background noise and websocket pings). 4. When an app is stopped, its logs are saved to <code>logs/apps/&lt;p&gt;/</code>. 5. If more than <code>PLATFORM_MAX_RUNNING_APPS</code> apps want to run, the least recently used app is stopped.</p>
+<p>A browser tab left open past the timeout shows Shiny’s “disconnected” message, and reloading wakes the app.</p>
+</section>
+</section>
+<section id="users-and-access" class="level2">
+<h2 class="anchored" data-anchor-id="users-and-access">Users and access</h2>
+<p>People log in with single sign-on (see the next section) or with a local account. There are two roles: - <strong>Admins</strong> see and manage everything. - <strong>Viewers</strong> see a project if its visibility is “every logged-in user” or if they’re granted access on the project page. Viewers can open apps and docs only. They can’t see jobs, logs or settings.</p>
+<p>Manage users in the UI under <strong>Users</strong>. From the CLI:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode sh code-with-copy"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="ex">docker</span> compose exec controlplane python <span class="at">-m</span> app.cli create-user alice           <span class="co"># prompts for a password</span></span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="ex">docker</span> compose exec controlplane python <span class="at">-m</span> app.cli create-user bob <span class="at">--admin</span></span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="ex">docker</span> compose exec controlplane python <span class="at">-m</span> app.cli set-password alice</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Changing a password logs out that user’s other sessions.</p>
+</section>
+<section id="single-sign-on-keycloak" class="level2">
+<h2 class="anchored" data-anchor-id="single-sign-on-keycloak">Single sign-on (Keycloak)</h2>
+<p>Users log in with their Keycloak account. Keycloak decides who is an <strong>admin</strong>; everyone else who can log in is a <strong>viewer</strong>. Which projects a viewer sees is still set on each project page. Single sign-on users appear in the list there after their first login.</p>
+<section id="create-the-client-in-keycloak" class="level3">
+<h3 class="anchored" data-anchor-id="create-the-client-in-keycloak">1. Create the client in Keycloak</h3>
+<p>In your realm, go to <strong>Clients → Create client</strong>:</p>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Setting</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Client type</td>
+<td>OpenID Connect</td>
+</tr>
+<tr class="even">
+<td>Client ID</td>
+<td><code>platform</code></td>
+</tr>
+<tr class="odd">
+<td>Client authentication</td>
+<td><strong>On</strong> (confidential client)</td>
+</tr>
+<tr class="even">
+<td>Authentication flow</td>
+<td>Standard flow only</td>
+</tr>
+<tr class="odd">
+<td>Valid redirect URIs</td>
+<td><code>http://&lt;platform-host&gt;/auth/oidc/callback</code></td>
+</tr>
+<tr class="even">
+<td>Valid post logout redirect URIs</td>
+<td><code>http://&lt;platform-host&gt;/login*</code></td>
+</tr>
+<tr class="odd">
+<td>Web origins</td>
+<td><code>+</code></td>
+</tr>
+</tbody>
+</table>
+<p>Then: - Under <strong>Advanced</strong>, set <strong>Proof Key for Code Exchange Code Challenge Method</strong> to <code>S256</code>. - Copy the secret from the <strong>Credentials</strong> tab.</p>
+</section>
+<section id="decide-who-is-an-admin" class="level3">
+<h3 class="anchored" data-anchor-id="decide-who-is-an-admin">2. Decide who is an admin</h3>
+<p>Create a realm role <code>platform-admin</code>, and assign it to your admins (directly or through a group). Any of these also works: - a client role <code>platform-admin</code> on the <code>platform</code> client - a group named <code>platform-admin</code>, if you add a “Group Membership” mapper to the client</p>
+<p>Keycloak’s default <code>roles</code> client scope already puts roles into the access token, which is where the platform reads them. Admin status is updated at every login, so removing the role demotes the user the next time they log in.</p>
+</section>
+<section id="configure-the-platform" class="level3">
+<h3 class="anchored" data-anchor-id="configure-the-platform">3. Configure the platform</h3>
+<p>Add to <code>.env</code>, then run <code>docker compose up -d</code>:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode sh code-with-copy"><code class="sourceCode bash"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="va">PLATFORM_OIDC_ISSUER</span><span class="op">=</span>https://keycloak.example.com/realms/<span class="op">&lt;</span>realm<span class="op">&gt;</span></span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="va">PLATFORM_OIDC_CLIENT_ID</span><span class="op">=</span>platform</span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="va">PLATFORM_OIDC_CLIENT_SECRET</span><span class="op">=&lt;</span>secret <span class="ex">from</span> the Credentials tab<span class="op">&gt;</span></span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a><span class="va">PLATFORM_LOCAL_LOGIN</span><span class="op">=</span>admins     <span class="co"># optional: only local admins may use a password (break-glass)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>The issuer URL must be reachable from users’ browsers <strong>and</strong> from the control-plane container. Use the same hostname for both, because Keycloak puts it into the tokens.</p>
+<p>Check the setup with a real account:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode sh code-with-copy"><code class="sourceCode bash"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="ex">scripts/oidc_smoke.py</span> <span class="at">--base</span> http://<span class="op">&lt;</span>platform-host<span class="op">&gt;</span> --user <span class="op">&lt;</span>keycloak user<span class="op">&gt;</span> --password <span class="st">'...'</span> <span class="at">--admin</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</section>
+<section id="how-it-behaves" class="level3">
+<h3 class="anchored" data-anchor-id="how-it-behaves">How it behaves</h3>
+<ul>
+<li><strong>Login page:</strong> shows “Log in with Keycloak”. The local password form sits below it under “Local account”.</li>
+<li><strong>Returning users:</strong> a browser that used single sign-on before goes straight to Keycloak. If the Keycloak session is still alive, the user is logged in without typing anything. To reach the local form anyway, open <code>/login?local=1</code>.</li>
+<li><strong>Session length:</strong> sessions last <code>PLATFORM_OIDC_SESSION_HOURS</code> (12 by default) and are then renewed through Keycloak. A user you disable in Keycloak therefore loses access within that time. To cut someone off immediately, delete them on the Users page; they’re re-created only if Keycloak still lets them log in.</li>
+<li><strong>Logout:</strong> logging out also ends the Keycloak session.</li>
+<li><strong>Name clashes:</strong> a Keycloak username that matches an existing <em>local</em> account is refused, so nobody can take over a local admin through Keycloak. Rename or delete the local account to allow it.</li>
+<li><strong>Passwords:</strong> single sign-on users have no platform password. Password resets and the admin toggle don’t apply to them.</li>
+<li><strong>Break-glass:</strong> keep at least one local admin, so you can still get in if Keycloak is down. Local login is restricted (<code>PLATFORM_LOCAL_LOGIN</code>) only while single sign-on is configured, so a broken OIDC setup can’t lock you out.</li>
+</ul>
+</section>
+</section>
+<section id="configuration-.env" class="level2">
+<h2 class="anchored" data-anchor-id="configuration-.env">Configuration (<code>.env</code>)</h2>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 33%">
+<col style="width: 33%">
+<col style="width: 33%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Variable</th>
+<th>Default</th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>PLATFORM_SECRET_KEY</code></td>
+<td>–</td>
+<td>required; generated by <code>scripts/install.sh</code></td>
+</tr>
+<tr class="even">
+<td><code>PLATFORM_TIMEZONE</code></td>
+<td><code>UTC</code></td>
+<td>timezone for cron schedules</td>
+</tr>
+<tr class="odd">
+<td><code>PLATFORM_HTTP_PORT</code></td>
+<td><code>80</code></td>
+<td>host port (read by docker compose)</td>
+</tr>
+<tr class="even">
+<td><code>PLATFORM_MAX_RUNNING_APPS</code></td>
+<td><code>10</code></td>
+<td></td>
+</tr>
+<tr class="odd">
+<td><code>PLATFORM_DEFAULT_IDLE_TIMEOUT</code></td>
+<td><code>30m</code></td>
+<td>used when <code>[app]</code> has no <code>idle_timeout</code></td>
+</tr>
+<tr class="even">
+<td><code>PLATFORM_MAX_CONCURRENT_JOBS</code> / <code>_BUILDS</code></td>
+<td><code>4</code> / <code>2</code></td>
+<td></td>
+</tr>
+<tr class="odd">
+<td><code>PLATFORM_APP_CPUS</code> / <code>PLATFORM_JOB_CPUS</code></td>
+<td><code>2</code> / <code>4</code></td>
+<td>CPU limit per container</td>
+</tr>
+<tr class="even">
+<td><code>PLATFORM_DEFAULT_APP_MEMORY</code> / <code>_JOB_MEMORY</code></td>
+<td><code>2g</code> / <code>4g</code></td>
+<td></td>
+</tr>
+<tr class="odd">
+<td><code>PLATFORM_COOKIE_SECURE</code></td>
+<td><code>false</code></td>
+<td>set to <code>true</code> if you put HTTPS in front</td>
+</tr>
+<tr class="even">
+<td><code>PLATFORM_OIDC_ISSUER</code>, <code>_CLIENT_ID</code>, <code>_CLIENT_SECRET</code></td>
+<td>–, <code>platform</code>, –</td>
+<td>single sign-on; off while the issuer is unset</td>
+</tr>
+<tr class="odd">
+<td><code>PLATFORM_OIDC_ADMIN_ROLE</code></td>
+<td><code>platform-admin</code></td>
+<td>Keycloak role or group that makes a user an admin</td>
+</tr>
+<tr class="even">
+<td><code>PLATFORM_OIDC_SESSION_HOURS</code></td>
+<td><code>12</code></td>
+<td>how long a single sign-on session lasts before Keycloak is asked again</td>
+</tr>
+<tr class="odd">
+<td><code>PLATFORM_LOCAL_LOGIN</code></td>
+<td><code>all</code></td>
+<td><code>all</code>, <code>admins</code> or <code>off</code>; applies only while single sign-on is configured</td>
+</tr>
+<tr class="even">
+<td><code>PLATFORM_PUBLIC_URL</code></td>
+<td>–</td>
+<td>the URL users open, if it differs from the <code>Host</code> header the platform sees</td>
+</tr>
+<tr class="odd">
+<td><code>PLATFORM_SMTP_*</code>, <code>PLATFORM_NOTIFY_EMAIL</code></td>
+<td>–</td>
+<td>e-mail on failed jobs and deployments</td>
+</tr>
+</tbody>
+</table>
+<p>Apply changes with <code>docker compose up -d</code>.</p>
+</section>
+<section id="routine-tasks" class="level2">
+<h2 class="anchored" data-anchor-id="routine-tasks">Routine tasks</h2>
+<ul>
+<li><strong>Update the platform:</strong> <code>git pull &amp;&amp; docker compose up -d --build</code>. Running jobs re-attach after the restart.</li>
+<li><strong>Update R or Python or Quarto:</strong> edit <code>base-images/*/Dockerfile</code>, run <code>base-images/build.sh</code>, then redeploy the projects.</li>
+<li><strong>Back up:</strong> <code>scripts/backup.sh</code> writes <code>/var/lib/platform/backups/platform-&lt;time&gt;.tar.gz</code>, containing a consistent SQLite snapshot plus <code>data/</code> and <code>sites/</code>. Schedule it with cron on the host and copy the tarballs and <code>.env</code> off the machine.</li>
+<li><strong>Free disk space:</strong> old project images are pruned automatically. The BuildKit cache is not, so run <code>docker builder prune --filter until=168h</code> now and then.</li>
+<li><strong>Look at logs:</strong> <code>docker compose logs -f controlplane</code>. Traefik’s access log: <code>docker compose logs -f traefik</code>.</li>
+</ul>
+</section>
+<section id="security-notes" class="level2">
+<h2 class="anchored" data-anchor-id="security-notes">Security notes</h2>
+<ul>
+<li><strong>HTTP only.</strong> The stack is meant for a VPN or internal network. Passwords, session cookies and the OIDC login redirect travel unencrypted. Keycloak itself should be served over HTTPS. To expose it more widely, put TLS in front: Tailscale HTTPS, or a Traefik <code>websecure</code> entrypoint with certificates. Then set <code>PLATFORM_COOKIE_SECURE=true</code>.</li>
+<li><strong>The control plane is root on the host</strong>, because it has the Docker socket. Protect the admin accounts accordingly.</li>
+<li><strong>Project code is trusted code.</strong> Apps and docs are served from the same origin as the control plane, so JavaScript in a deployed app runs with the visiting user’s session. Only deploy code you trust. Viewers can’t deploy.</li>
+<li>Project containers run as an unprivileged user (uid 10001) with memory and CPU limits. They can reach the network, including other containers on the <code>platform</code> network.</li>
+<li>forwardAuth denies any path it doesn’t recognise, and rejects path tricks such as <code>..</code> and encoded slashes. A project that doesn’t exist looks the same to viewers as a project they can’t access.</li>
+</ul>
+</section>
+</section>
+
+</main>
+<!-- /main column -->
+<script id="quarto-html-after-body" type="application/javascript">
+  window.document.addEventListener("DOMContentLoaded", function (event) {
+    const icon = "";
+    const anchorJS = new window.AnchorJS();
+    anchorJS.options = {
+      placement: 'right',
+      icon: icon
+    };
+    anchorJS.add('.anchored');
+    const isCodeAnnotation = (el) => {
+      for (const clz of el.classList) {
+        if (clz.startsWith('code-annotation-')) {                     
+          return true;
+        }
+      }
+      return false;
+    }
+    const onCopySuccess = function(e) {
+      // button target
+      const button = e.trigger;
+      // don't keep focus
+      button.blur();
+      // flash "checked"
+      button.classList.add('code-copy-button-checked');
+      var currentTitle = button.getAttribute("title");
+      button.setAttribute("title", "Copied!");
+      let tooltip;
+      if (window.bootstrap) {
+        button.setAttribute("data-bs-toggle", "tooltip");
+        button.setAttribute("data-bs-placement", "left");
+        button.setAttribute("data-bs-title", "Copied!");
+        tooltip = new bootstrap.Tooltip(button, 
+          { trigger: "manual", 
+            customClass: "code-copy-button-tooltip",
+            offset: [0, -8]});
+        tooltip.show();    
+      }
+      setTimeout(function() {
+        if (tooltip) {
+          tooltip.hide();
+          button.removeAttribute("data-bs-title");
+          button.removeAttribute("data-bs-toggle");
+          button.removeAttribute("data-bs-placement");
+        }
+        button.setAttribute("title", currentTitle);
+        button.classList.remove('code-copy-button-checked');
+      }, 1000);
+      // clear code selection
+      e.clearSelection();
+    }
+    const getTextToCopy = function(trigger) {
+      const outerScaffold = trigger.parentElement.cloneNode(true);
+      const codeEl = outerScaffold.querySelector('code');
+      for (const childEl of codeEl.children) {
+        if (isCodeAnnotation(childEl)) {
+          childEl.remove();
+        }
+      }
+      return codeEl.innerText;
+    }
+    const clipboard = new window.ClipboardJS('.code-copy-button:not([data-in-quarto-modal])', {
+      text: getTextToCopy
+    });
+    clipboard.on('success', onCopySuccess);
+    if (window.document.getElementById('quarto-embedded-source-code-modal')) {
+      const clipboardModal = new window.ClipboardJS('.code-copy-button[data-in-quarto-modal]', {
+        text: getTextToCopy,
+        container: window.document.getElementById('quarto-embedded-source-code-modal')
+      });
+      clipboardModal.on('success', onCopySuccess);
+    }
+      var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+      var mailtoRegex = new RegExp(/^mailto:/);
+        var filterRegex = new RegExp('/' + window.location.host + '/');
+      var isInternal = (href) => {
+          return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+      }
+      // Inspect non-navigation links and adorn them if external
+     var links = window.document.querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      for (var i=0; i<links.length; i++) {
+        const link = links[i];
+        if (!isInternal(link.href)) {
+          // undo the damage that might have been done by quarto-nav.js in the case of
+          // links that we want to consider external
+          if (link.dataset.originalHref !== undefined) {
+            link.href = link.dataset.originalHref;
+          }
+        }
+      }
+    function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+      const config = {
+        allowHTML: true,
+        maxWidth: 500,
+        delay: 100,
+        arrow: false,
+        appendTo: function(el) {
+            return el.parentElement;
+        },
+        interactive: true,
+        interactiveBorder: 10,
+        theme: 'quarto',
+        placement: 'bottom-start',
+      };
+      if (contentFn) {
+        config.content = contentFn;
+      }
+      if (onTriggerFn) {
+        config.onTrigger = onTriggerFn;
+      }
+      if (onUntriggerFn) {
+        config.onUntrigger = onUntriggerFn;
+      }
+      window.tippy(el, config); 
+    }
+    const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+    for (var i=0; i<noterefs.length; i++) {
+      const ref = noterefs[i];
+      tippyHover(ref, function() {
+        // use id or data attribute instead here
+        let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+        try { href = new URL(href).hash; } catch {}
+        const id = href.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note) {
+          return note.innerHTML;
+        } else {
+          return "";
+        }
+      });
+    }
+    const xrefs = window.document.querySelectorAll('a.quarto-xref');
+    const processXRef = (id, note) => {
+      // Strip column container classes
+      const stripColumnClz = (el) => {
+        el.classList.remove("page-full", "page-columns");
+        if (el.children) {
+          for (const child of el.children) {
+            stripColumnClz(child);
+          }
+        }
+      }
+      stripColumnClz(note)
+      if (id === null || id.startsWith('sec-')) {
+        // Special case sections, only their first couple elements
+        const container = document.createElement("div");
+        if (note.children && note.children.length > 2) {
+          container.appendChild(note.children[0].cloneNode(true));
+          for (let i = 1; i < note.children.length; i++) {
+            const child = note.children[i];
+            if (child.tagName === "P" && child.innerText === "") {
+              continue;
+            } else {
+              container.appendChild(child.cloneNode(true));
+              break;
+            }
+          }
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(container);
+          }
+          return container.innerHTML
+        } else {
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(note);
+          }
+          return note.innerHTML;
+        }
+      } else {
+        // Remove any anchor links if they are present
+        const anchorLink = note.querySelector('a.anchorjs-link');
+        if (anchorLink) {
+          anchorLink.remove();
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        if (note.classList.contains("callout")) {
+          return note.outerHTML;
+        } else {
+          return note.innerHTML;
+        }
+      }
+    }
+    for (var i=0; i<xrefs.length; i++) {
+      const xref = xrefs[i];
+      tippyHover(xref, undefined, function(instance) {
+        instance.disable();
+        let url = xref.getAttribute('href');
+        let hash = undefined; 
+        if (url.startsWith('#')) {
+          hash = url;
+        } else {
+          try { hash = new URL(url).hash; } catch {}
+        }
+        if (hash) {
+          const id = hash.replace(/^#\/?/, "");
+          const note = window.document.getElementById(id);
+          if (note !== null) {
+            try {
+              const html = processXRef(id, note.cloneNode(true));
+              instance.setContent(html);
+            } finally {
+              instance.enable();
+              instance.show();
+            }
+          } else {
+            // See if we can fetch this
+            fetch(url.split('#')[0])
+            .then(res => res.text())
+            .then(html => {
+              const parser = new DOMParser();
+              const htmlDoc = parser.parseFromString(html, "text/html");
+              const note = htmlDoc.getElementById(id);
+              if (note !== null) {
+                const html = processXRef(id, note);
+                instance.setContent(html);
+              } 
+            }).finally(() => {
+              instance.enable();
+              instance.show();
+            });
+          }
+        } else {
+          // See if we can fetch a full url (with no hash to target)
+          // This is a special case and we should probably do some content thinning / targeting
+          fetch(url)
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.querySelector('main.content');
+            if (note !== null) {
+              // This should only happen for chapter cross references
+              // (since there is no id in the URL)
+              // remove the first header
+              if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+                note.children[0].remove();
+              }
+              const html = processXRef(null, note);
+              instance.setContent(html);
+            } 
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      }, function(instance) {
+      });
+    }
+        let selectedAnnoteEl;
+        const selectorForAnnotation = ( cell, annotation) => {
+          let cellAttr = 'data-code-cell="' + cell + '"';
+          let lineAttr = 'data-code-annotation="' +  annotation + '"';
+          const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+          return selector;
+        }
+        const selectCodeLines = (annoteEl) => {
+          const doc = window.document;
+          const targetCell = annoteEl.getAttribute("data-target-cell");
+          const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+          const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+          const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+          const lineIds = lines.map((line) => {
+            return targetCell + "-" + line;
+          })
+          let top = null;
+          let height = null;
+          let parent = null;
+          if (lineIds.length > 0) {
+              //compute the position of the single el (top and bottom and make a div)
+              const el = window.document.getElementById(lineIds[0]);
+              top = el.offsetTop;
+              height = el.offsetHeight;
+              parent = el.parentElement.parentElement;
+            if (lineIds.length > 1) {
+              const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+              const bottom = lastEl.offsetTop + lastEl.offsetHeight;
+              height = bottom - top;
+            }
+            if (top !== null && height !== null && parent !== null) {
+              // cook up a div (if necessary) and position it 
+              let div = window.document.getElementById("code-annotation-line-highlight");
+              if (div === null) {
+                div = window.document.createElement("div");
+                div.setAttribute("id", "code-annotation-line-highlight");
+                div.style.position = 'absolute';
+                parent.appendChild(div);
+              }
+              div.style.top = top - 2 + "px";
+              div.style.height = height + 4 + "px";
+              div.style.left = 0;
+              let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+              if (gutterDiv === null) {
+                gutterDiv = window.document.createElement("div");
+                gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+                gutterDiv.style.position = 'absolute';
+                const codeCell = window.document.getElementById(targetCell);
+                const gutter = codeCell.querySelector('.code-annotation-gutter');
+                gutter.appendChild(gutterDiv);
+              }
+              gutterDiv.style.top = top - 2 + "px";
+              gutterDiv.style.height = height + 4 + "px";
+            }
+            selectedAnnoteEl = annoteEl;
+          }
+        };
+        const unselectCodeLines = () => {
+          const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+          elementsIds.forEach((elId) => {
+            const div = window.document.getElementById(elId);
+            if (div) {
+              div.remove();
+            }
+          });
+          selectedAnnoteEl = undefined;
+        };
+          // Handle positioning of the toggle
+      window.addEventListener(
+        "resize",
+        throttle(() => {
+          elRect = undefined;
+          if (selectedAnnoteEl) {
+            selectCodeLines(selectedAnnoteEl);
+          }
+        }, 10)
+      );
+      function throttle(fn, ms) {
+      let throttle = false;
+      let timer;
+        return (...args) => {
+          if(!throttle) { // first call gets through
+              fn.apply(this, args);
+              throttle = true;
+          } else { // all the others get throttled
+              if(timer) clearTimeout(timer); // cancel #2
+              timer = setTimeout(() => {
+                fn.apply(this, args);
+                timer = throttle = false;
+              }, ms);
+          }
+        };
+      }
+        // Attach click handler to the DT
+        const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+        for (const annoteDlNode of annoteDls) {
+          annoteDlNode.addEventListener('click', (event) => {
+            const clickedEl = event.target;
+            if (clickedEl !== selectedAnnoteEl) {
+              unselectCodeLines();
+              const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+              if (activeEl) {
+                activeEl.classList.remove('code-annotation-active');
+              }
+              selectCodeLines(clickedEl);
+              clickedEl.classList.add('code-annotation-active');
+            } else {
+              // Unselect the line
+              unselectCodeLines();
+              clickedEl.classList.remove('code-annotation-active');
+            }
+          });
+        }
+    const findCites = (el) => {
+      const parentEl = el.parentElement;
+      if (parentEl) {
+        const cites = parentEl.dataset.cites;
+        if (cites) {
+          return {
+            el,
+            cites: cites.split(' ')
+          };
+        } else {
+          return findCites(el.parentElement)
+        }
+      } else {
+        return undefined;
+      }
+    };
+    var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+    for (var i=0; i<bibliorefs.length; i++) {
+      const ref = bibliorefs[i];
+      const citeInfo = findCites(ref);
+      if (citeInfo) {
+        tippyHover(citeInfo.el, function() {
+          var popup = window.document.createElement('div');
+          citeInfo.cites.forEach(function(cite) {
+            var citeDiv = window.document.createElement('div');
+            citeDiv.classList.add('hanging-indent');
+            citeDiv.classList.add('csl-entry');
+            var biblioDiv = window.document.getElementById('ref-' + cite);
+            if (biblioDiv) {
+              citeDiv.innerHTML = biblioDiv.innerHTML;
+            }
+            popup.appendChild(citeDiv);
+          });
+          return popup.innerHTML;
+        });
+      }
+    }
+  });
+  </script>
+</div> <!-- /content -->
+
+
+
+
+</body></html>

@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m with context %}
+{% block title %}Users · Platform{% endblock %}
+{% block content %}
+<h1>Users</h1>
+<p class="sub">Admins manage everything. Viewers see projects shared with all users, plus the ones they're granted on the project page.
+{% if oidc_enabled %}Single sign-on users appear here after their first login; Keycloak decides whether they're admins (role or group <code>{{ oidc_admin_role }}</code>).{% endif %}</p>
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+<div class="card">
+  <table>
+    <tr><th>User</th><th>Role</th><th>Project access</th><th>Login</th><th></th></tr>
+    {% for u in users %}
+    <tr>
+      <td><strong>{{ u.username }}</strong>{% if u.id == user.id %} <span class="muted small">(you)</span>{% endif %}
+        {% if u.email %}<br><span class="small muted">{{ u.email }}</span>{% endif %}</td>
+      <td>{{ "admin" if u.is_admin else "viewer" }}
+        {% if u.is_external %}<br><span class="small muted">set in Keycloak</span>
+        {% elif u.id != user.id %}<br>{{ m.post_button("/users/%d/admin" % u.id, "make viewer" if u.is_admin else "make admin", "link") }}{% endif %}</td>
+      <td class="small">{% if u.is_admin %}all projects{% else %}{{ grants.get(u.id, []) | join(", ") or "shared projects only" }}{% endif %}</td>
+      <td>
+        {% if u.is_external %}
+        <span class="small">single sign-on</span><br><span class="small muted">last login {{ u.last_login_at | ago }}</span>
+        {% else %}
+        <span class="small">local password</span>
+        <form class="row" method="post" action="/users/{{ u.id }}/password">
+          {{ m.csrf_field() }}
+          <input type="password" name="password" placeholder="New password" minlength="8" required style="width: 160px" autocomplete="new-password">
+          <button type="submit">Set</button>
+        </form>
+        {% endif %}
+      </td>
+      <td>{% if u.id != user.id %}{{ m.post_button("/users/%d/delete" % u.id, "Delete", "danger", "Delete user " ~ u.username ~ "?") }}{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </table>
+</div>
+<div class="card" style="max-width: 460px">
+  <h2>Add a local user</h2>
+  {% if oidc_enabled %}<p class="help">Normally not needed: people log in with single sign-on. Local accounts are for break-glass access{% if local_login == "admins" %} and only work for admins{% elif local_login == "off" %}, but password login is currently switched off{% endif %}.</p>{% endif %}
+  <form method="post" action="/users">
+    {{ m.csrf_field() }}
+    <label for="username">Username</label>
+    <input type="text" id="username" name="username" required maxlength="64" autocomplete="off">
+    <label for="password">Initial password</label>
+    <input type="password" id="password" name="password" required minlength="8" autocomplete="new-password">
+    <div class="help">Share it with them; they can change it under their account.</div>
+    <label class="check"><input type="checkbox" name="is_admin" value="true"> Admin</label>
+    <p><button class="primary" type="submit">Add user</button></p>
+  </form>
+</div>
+{% endblock %}

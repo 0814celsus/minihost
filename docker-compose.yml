@@ -1,0 +1,60 @@
+# Platform services. Project containers (apps, jobs, renders) are created by the
+# control plane at runtime and join the same "platform" network.
+name: platform
+
+services:
+  traefik:
+    image: traefik:v3.6
+    ports:
+      - "${PLATFORM_HTTP_PORT:-80}:80"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./traefik/traefik.yml:/etc/traefik/traefik.yml:ro
+      - ./traefik/dynamic.yml:/etc/traefik/dynamic.yml:ro
+    networks: [platform]
+    restart: unless-stopped
+
+  controlplane:
+    build: ./controlplane
+    image: platform/controlplane:latest
+    env_file: .env
+    environment:
+      # must be the same path on the host: sibling containers bind-mount from it
+      PLATFORM_ROOT: /var/lib/platform
+      # Python's httpx (used for single sign-on) ships its own CA list; point it
+      # at the host's bundle instead.
+      SSL_CERT_FILE: /etc/ssl/certs/ca-certificates.crt
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /var/lib/platform:/var/lib/platform
+      # Trust the same CAs as the host (e.g. an internal FreeIPA CA), for
+      # Keycloak and for HTTPS git clones. Run update-ca-certificates on the host
+      # after adding a CA, then `docker compose up -d`.
+      - /etc/ssl/certs/ca-certificates.crt:/etc/ssl/certs/ca-certificates.crt:ro
+    networks: [platform]
+    labels:
+      traefik.enable: "true"
+      traefik.http.routers.controlplane.rule: "PathPrefix(`/`)"
+      traefik.http.routers.controlplane.priority: "1"
+      traefik.http.routers.controlplane.entrypoints: web
+      traefik.http.services.controlplane.loadbalancer.server.port: "8000"
+    restart: unless-stopped
+
+  static:
+    image: caddy:2.10-alpine
+    volumes:
+      - ./static/Caddyfile:/etc/caddy/Caddyfile:ro
+      - /var/lib/platform/sites:/srv/sites:ro
+    networks: [platform]
+    labels:
+      traefik.enable: "true"
+      traefik.http.routers.docs.rule: "PathPrefix(`/docs/`)"
+      traefik.http.routers.docs.priority: "50"
+      traefik.http.routers.docs.entrypoints: web
+      traefik.http.routers.docs.middlewares: platform-auth@file
+      traefik.http.services.docs.loadbalancer.server.port: "80"
+    restart: unless-stopped
+
+networks:
+  platform:
+    name: platform

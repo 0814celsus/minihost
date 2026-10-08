@@ -1,0 +1,17 @@
+# Static Traefik configuration. Routes come from Docker labels (control plane,
+# static file server, and each running app container) plus dynamic.yml.
+entryPoints:
+  web:
+    address: ":80"
+
+providers:
+  docker:
+    exposedByDefault: false
+    network: platform
+  file:
+    filename: /etc/traefik/dynamic.yml
+    watch: true
+
+log:
+  level: INFO
+accessLog: {}

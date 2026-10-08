@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m with context %}
+{% block title %}Schedule {{ j.doc_path }} · {{ p.name }}{% endblock %}
+{% block content %}
+<p class="small"><a href="/projects/{{ p.name }}#reports">← {{ p.name }}</a></p>
+<h1>Schedule a report</h1>
+<p class="sub"><code>{{ j.doc_path }}</code> · {{ doc_type }}. Each run renders the report with fresh data and publishes it; earlier versions stay in its history.</p>
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+<div class="two">
+  <div class="card">
+    <form class="schedule" method="post" action="/schedules/{{ j.id }}"
+          hx-post="/schedules/{{ j.id }}/preview" hx-trigger="change" hx-target="#preview" hx-swap="innerHTML">
+      {{ m.csrf_field() }}
+      <label for="start">Start on</label>
+      <input type="date" id="start" name="start" value="{{ spec.start }}" required>
+
+      <label>At</label>
+      <div class="row">
+        <select name="hour" aria-label="Hour" style="width:auto">
+          {% for h in range(24) %}<option value="{{ h }}" {% if h == spec.hour %}selected{% endif %}>{{ "%02d" % h }}</option>{% endfor %}
+        </select>
+        <span>:</span>
+        <select name="minute" aria-label="Minute" style="width:auto">
+          {% for mi in minutes %}<option value="{{ mi }}" {% if mi == spec.minute %}selected{% endif %}>{{ "%02d" % mi }}</option>{% endfor %}
+        </select>
+      </div>
+
+      <label>Repeat</label>
+      <div class="segmented" role="radiogroup" aria-label="Repeat">
+        {% for f, label in (("daily", "Daily"), ("weekly", "Weekly"), ("monthly", "Monthly")) %}
+        <label><input type="radio" name="frequency" value="{{ f }}" {% if spec.frequency == f %}checked{% endif %}><span>{{ label }}</span></label>
+        {% endfor %}
+      </div>
+
+      <fieldset class="weekly">
+        <legend>On</legend>
+        <div class="pills">
+          {% for name in weekday_names %}
+          <label class="pill"><input type="checkbox" name="weekdays" value="{{ loop.index0 }}" {% if loop.index0 in spec.weekdays %}checked{% endif %}><span>{{ name[:3] }}</span></label>
+          {% endfor %}
+        </div>
+      </fieldset>
+
+      <fieldset class="monthly">
+        <legend>On day</legend>
+        <select name="month_day" style="width:auto">
+          {% for d in range(1, 32) %}<option value="{{ d }}" {% if spec.month_day == d %}selected{% endif %}>{{ d }}.</option>{% endfor %}
+          <option value="last" {% if spec.month_day == "last" %}selected{% endif %}>last day of the month</option>
+        </select>
+      </fieldset>
+
+      <label for="timezone">Timezone</label>
+      <select id="timezone" name="timezone">
+        {% for tz in timezones %}<option {% if tz == spec.timezone %}selected{% endif %}>{{ tz }}</option>{% endfor %}
+      </select>
+
+      <p class="row" style="margin-top: 20px">
+        <button class="primary" type="submit">Save schedule</button>
+        <a class="button" href="/projects/{{ p.name }}#reports">Cancel</a>
+      </p>
+    </form>
+    {% if j.schedule_spec %}
+    <form method="post" action="/schedules/{{ j.id }}/delete" onsubmit="return confirm('Remove this schedule? The report stays published.')">
+      {{ m.csrf_field() }}<button class="danger" type="submit">Remove schedule</button>
+    </form>
+    {% endif %}
+  </div>
+  <div class="card">
+    <h2>Preview</h2>
+    <div id="preview">{% include "_schedule_preview.html" %}</div>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,22 @@
+# Fixture for scripts/e2e_smoke.py: job edge cases and the renv.lock build path.
+runtime = "r"
+
+[[jobs]]
+name = "tick"
+command = ["Rscript", "-e", "cat(as.character(glue::glue('tick {Sys.time()}')), '\\n')"]
+schedule = "* * * * *"
+timeout = "1m"
+
+[[jobs]]
+name = "fail"
+command = ["Rscript", "-e", "cat('about to fail\\n'); quit(status = 3)"]
+
+[[jobs]]
+name = "slow"
+command = "echo started; sleep 60"
+timeout = "5s"
+
+[[jobs]]
+name = "long"
+command = "for i in $(seq 1 40); do echo step $i; sleep 1; done"
+timeout = "5m"

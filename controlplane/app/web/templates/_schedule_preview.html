@@ -1,0 +1,10 @@
+{% if error %}
+<p class="error">{{ error }}</p>
+{% elif preview %}
+<p><strong>{{ preview.describe }}</strong></p>
+{% if preview.warning %}<p class="small" style="color: var(--warn)">{{ preview.warning }}</p>{% endif %}
+<p class="muted small" style="margin-bottom: 4px">Next runs</p>
+<ul class="runs">
+  {% for r in preview.runs %}<li>{{ r.strftime("%a %-d %b %Y, %H:%M") }} <span class="muted small">{{ r.strftime("%Z") }}</span></li>{% endfor %}
+</ul>
+{% endif %}

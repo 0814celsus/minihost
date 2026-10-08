@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m with context %}
+{% block title %}Reports · {{ p.name }}{% endblock %}
+{% block content %}
+<p class="small"><a href="/">← Projects</a>{% if user.is_admin %} · <a href="/projects/{{ p.name }}#reports">Manage</a>{% endif %}</p>
+<h1>{{ p.name }} reports</h1>
+<p class="sub">{{ p.description or "Latest versions and history" }}</p>
+{% if not rows %}<div class="card"><p class="muted">This project has no reports yet.</p></div>{% endif %}
+{% for r in rows %}
+<div class="card" id="{{ r.slug }}">
+  <div class="row">
+    <h2 style="margin:0">{{ r.path }}</h2>
+    <span class="badge s-none">{{ r.type }}</span>
+    {% if r.missing %}<span class="badge s-failed">not in the live version</span>{% endif %}
+    <span class="spacer"></span>
+    {% if r.latest_url %}<a class="button primary" href="{{ r.latest_url }}">Open latest</a>{% endif %}
+  </div>
+  <p class="muted small">
+    {% if r.schedule %}{{ r.schedule }}{% if r.next %} · next run {{ r.next.strftime("%a %-d %b, %H:%M %Z") }}{% endif %}{% if not r.job.enabled %} · paused{% endif %}{% else %}Not scheduled{% endif %}
+  </p>
+  {% if r.versions %}
+  <details {% if loop.first and rows | length == 1 %}open{% endif %}>
+    <summary>{{ r.versions | length }} version{{ "" if r.versions | length == 1 else "s" }}</summary>
+    <table style="margin-top: 8px">
+      <tr><th>Rendered</th><th>Trigger</th><th>Version</th></tr>
+      {% for v in r.versions %}
+      <tr>
+        <td><a href="{{ v.url }}">{{ v.rendered_at.strftime("%a %-d %b %Y, %H:%M") }}</a>{% if loop.first %} <span class="small muted">latest</span>{% endif %}</td>
+        <td class="small">{{ v.trigger }}</td>
+        <td class="small"><code>{{ v.commit or "–" }}</code></td>
+      </tr>
+      {% endfor %}
+    </table>
+  </details>
+  {% else %}<p class="muted small">Not rendered yet.</p>{% endif %}
+</div>
+{% endfor %}
+{% endblock %}

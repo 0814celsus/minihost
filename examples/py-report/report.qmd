@@ -1,0 +1,25 @@
+---
+title: "Measurements"
+format:
+  html:
+    embed-resources: true
+jupyter: python3
+execute:
+  echo: false
+---
+
+```{python}
+import json
+from pathlib import Path
+
+from IPython.display import Markdown
+from tabulate import tabulate
+
+path = Path("/data/measurements.json")
+rows = json.loads(path.read_text()) if path.exists() else []
+```
+
+```{python}
+Markdown(tabulate(rows[-10:], headers="keys", tablefmt="github") if rows
+         else "No measurements yet: run the **collect** job.")
+```

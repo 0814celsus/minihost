@@ -1,0 +1,17 @@
+runtime = "python"
+
+[[docs]]
+path = "report.qmd"
+
+[[docs]]                     # executed on every render
+path = "notebook.ipynb"
+
+[[docs]]                     # marimo notebook, exported to HTML
+path = "dashboard.py"
+
+[[jobs]]
+name = "collect"
+command = ["python", "collect.py"]
+schedule = "30 6 * * 1-5"   # weekdays 06:30
+timeout = "5m"
+render_docs_after = true

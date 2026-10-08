@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m with context %}
+{% block title %}Deployment #{{ d.id }} · {{ p.name }}{% endblock %}
+{% block content %}
+<p class="small"><a href="/projects/{{ p.name }}">← {{ p.name }}</a></p>
+<div class="row">
+  <h1>Deployment #{{ d.id }}</h1>{{ m.badge(d.status) }}
+  {% if p.current_deployment_id == d.id %}<strong class="small">live</strong>{% endif %}
+</div>
+<p class="sub">
+  {% if d.commit_sha %}<code>{{ d.commit_sha[:12] }}</code> {{ d.commit_message }} · {% endif %}
+  {{ d.trigger }} · started {{ d.created_at | ts }} · took {{ duration(d.created_at, d.finished_at) }}
+</p>
+{% if d.error %}<p class="error">{{ d.error }}</p>{% endif %}
+{{ m.log_view(log_text, "/deployments/%d/log" % d.id) }}
+{% endblock %}

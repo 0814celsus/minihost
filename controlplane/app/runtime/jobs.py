@@ -105,6 +105,7 @@ def enqueue_run(job_id: int, trigger: str) -> int | None:
         db.add(run)
         db.flush()
         run.log_path = str(logs.run_log(run.id))
+        logs.run_log(run.id).unlink(missing_ok=True)  # ids of deleted runs can be reused
         run_id = run.id
     _pool().submit(execute_run, run_id)
     return run_id

@@ -13,13 +13,14 @@ from sqlalchemy.orm import Session
 
 from app.auth import oidc
 from app.auth.access import decide
+from app.auth.tokens import create_token
 from app.auth.passwords import (DUMMY_HASH, MIN_PASSWORD_LENGTH, hash_password,
                                 verify_password)
 from app.auth.sessions import (LOGIN_HINT_COOKIE, current_user, log_in, log_out, require_user,
                                verify_csrf)
 from app.config import get_settings
 from app.db import get_db, session_scope, utcnow
-from app.models import User
+from app.models import ApiToken, User
 from app.runtime import apps
 from app.web.templating import render
 
@@ -149,9 +150,37 @@ async def logout(request: Request):
     return RedirectResponse(done, status_code=303)
 
 
+def _account_page(request: Request, user: User, db: Session, status_code: int = 200, **ctx):
+    tokens = db.scalars(select(ApiToken).where(ApiToken.user_id == user.id)
+                        .order_by(ApiToken.id.desc())).all() if user.is_admin else []
+    ctx.setdefault("message", None)
+    ctx.setdefault("error", None)
+    return render(request, "account.html", status_code=status_code, account=user, tokens=tokens,
+                  new_token=ctx.pop("new_token", None), api_base=public_base(request), **ctx)
+
+
 @router.get("/account")
-def account(request: Request, user: User = Depends(require_user)):
-    return render(request, "account.html", account=user, message=None, error=None)
+def account(request: Request, user: User = Depends(require_user), db: Session = Depends(get_db, scope="function")):
+    return _account_page(request, user, db)
+
+
+@router.post("/account/tokens", dependencies=[Depends(verify_csrf)])
+def create_api_token(request: Request, name: str = Form("token"), days: str = Form("90"),
+                     user: User = Depends(require_user), db: Session = Depends(get_db, scope="function")):
+    if not user.is_admin:
+        raise HTTPException(403, "API tokens are for admins")
+    plain, _ = create_token(db, user, name, int(days) if days.isdigit() and int(days) > 0 else None)
+    return _account_page(request, user, db, new_token=plain,
+                         message="Token created. Copy it now; it won't be shown again.")
+
+
+@router.post("/account/tokens/{token_id}/delete", dependencies=[Depends(verify_csrf)])
+def revoke_api_token(token_id: int, user: User = Depends(require_user),
+                     db: Session = Depends(get_db, scope="function")):
+    t = db.get(ApiToken, token_id)
+    if t is not None and t.user_id == user.id:
+        db.delete(t)
+    return RedirectResponse("/account#tokens", status_code=303)
 
 
 @router.post("/account/password", dependencies=[Depends(verify_csrf)])
@@ -168,13 +197,13 @@ def change_password(request: Request, current: str = Form(...), new: str = Form(
     elif len(new) < MIN_PASSWORD_LENGTH:
         error = f"Use at least {MIN_PASSWORD_LENGTH} characters."
     if error:
-        return render(request, "account.html", status_code=400, account=user, message=None, error=error)
+        return _account_page(request, user, db, status_code=400, error=error)
     user = db.merge(user)
     user.password_hash = hash_password(new)
     user.session_version += 1
     db.flush()
     log_in(request, user)
-    return render(request, "account.html", account=user, message="Password changed.", error=None)
+    return _account_page(request, user, db, message="Password changed.")
 
 
 @router.get("/auth/verify")

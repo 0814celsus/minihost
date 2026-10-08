@@ -3,6 +3,7 @@
     python -m app.cli create-user <username> [--admin]   (prompts for a password)
     python -m app.cli set-password <username>
     python -m app.cli backup [<dir>]
+    python -m app.cli create-token <username> <name> [--days N]   (prints the token once)
 """
 
 import argparse
@@ -46,6 +47,16 @@ def set_password(args) -> None:
     print(f"Password for {args.username} changed.")
 
 
+def create_api_token(args) -> None:
+    from app.auth.tokens import create_token
+    with session_scope() as db:
+        u = db.scalar(select(User).where(User.username == args.username))
+        if u is None or not u.is_admin:
+            sys.exit(f"No admin user {args.username}.")
+        plain, _ = create_token(db, u, args.name, args.days or None)
+    print(plain)
+
+
 def backup(args) -> None:
     """Consistent SQLite snapshot plus a tarball of data/ and sites/."""
     s = get_settings()
@@ -79,6 +90,11 @@ def main() -> None:
     p = sub.add_parser("set-password")
     p.add_argument("username")
     p.set_defaults(func=set_password)
+    t = sub.add_parser("create-token")
+    t.add_argument("username")
+    t.add_argument("name")
+    t.add_argument("--days", type=int, default=90, help="0 = no expiry")
+    t.set_defaults(func=create_api_token)
     b = sub.add_parser("backup")
     b.add_argument("dir", nargs="?")
     b.set_defaults(func=backup)

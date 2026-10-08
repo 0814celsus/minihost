@@ -97,6 +97,8 @@ docker compose exec controlplane python -m app.cli set-password alice
 
 Changing a password logs out that user's other sessions.
 
+**API tokens** (Account page, admins only, 30/90/365 days or no expiry) carry the admin rights of the user who created them. Only a hash is stored. Revoke tokens you no longer use; the list shows when each was last used. For SSO admins, the admin flag is the one from their last login. From the CLI: `docker compose exec controlplane python -m app.cli create-token <admin> <name> --days 90`.
+
 ## Single sign-on (Keycloak)
 
 Users log in with their Keycloak account. Keycloak decides who is an **admin**; everyone else who can log in is a **viewer**. Which projects a viewer sees is still set on each project page. Single sign-on users appear in the list there after their first login.

@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% import "_macros.html" as m with context %}
 {% block title %}Account · Platform{% endblock %}
 {% block content %}
 <h1>Your account</h1>
@@ -22,6 +23,43 @@
     <label for="confirm">Repeat new password</label>
     <input type="password" id="confirm" name="confirm" autocomplete="new-password" minlength="8" required>
     <p><button class="primary" type="submit">Change password</button></p>
+  </form>
+</div>
+{% endif %}
+
+{% if account.is_admin %}
+<div class="card" id="tokens">
+  <h2>API tokens</h2>
+  <p class="muted small">For scripts and Claude Code: send <code>Authorization: Bearer &lt;token&gt;</code> to <code>{{ api_base }}/api/v1/…</code>. A token has your admin rights; revoke it when you no longer need it.</p>
+  {% if new_token %}
+  <div class="notice">
+    <p style="margin-top:0">Your new token (copy it now, it won't be shown again):</p>
+    <pre class="log" style="user-select: all">{{ new_token }}</pre>
+    <p class="small" style="margin-bottom:0">For the Claude Code skill, save it on this machine:<br>
+      <code>mkdir -p ~/.config/platform && echo '{{ new_token }}' &gt; ~/.config/platform/token && chmod 600 ~/.config/platform/token</code></p>
+  </div>
+  {% endif %}
+  {% if tokens %}
+  <table>
+    <tr><th>Name</th><th>Token</th><th>Created</th><th>Last used</th><th>Expires</th><th></th></tr>
+    {% for t in tokens %}
+    <tr>
+      <td>{{ t.name }}</td><td><code>{{ t.prefix }}…</code></td>
+      <td class="small">{{ t.created_at | ago }}</td><td class="small">{{ t.last_used_at | ago }}</td>
+      <td class="small">{{ t.expires_at.strftime("%Y-%m-%d") if t.expires_at else "never" }}</td>
+      <td>{{ m.post_button("/account/tokens/%d/delete" % t.id, "Revoke", "link", "Revoke token " ~ t.name ~ "?") }}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% endif %}
+  <form class="row" method="post" action="/account/tokens" style="margin-top: 12px">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="text" name="name" placeholder="claude-code" required maxlength="64" style="max-width: 220px" autocomplete="off">
+    <select name="days" style="width: auto">
+      <option value="30">30 days</option><option value="90" selected>90 days</option>
+      <option value="365">1 year</option><option value="0">no expiry</option>
+    </select>
+    <button type="submit">Create token</button>
   </form>
 </div>
 {% endif %}

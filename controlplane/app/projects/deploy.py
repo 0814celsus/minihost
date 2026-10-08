@@ -60,6 +60,8 @@ def start_deployment(project_id: int, trigger: str = "manual") -> int | None:
         db.add(d)
         db.flush()
         d.log_path = str(logs.deployment_log(d.id))
+        # SQLite can reuse the id of a deleted deployment: never append to its old log
+        logs.deployment_log(d.id).unlink(missing_ok=True)
         dep_id = d.id
     _executor().submit(_run_deployment, dep_id)
     return dep_id
@@ -297,6 +299,11 @@ def delete_project(project_id: int) -> None:
     reports.unpublish(name)
     with session_scope() as db:
         p = db.get(Project, project_id)
+        for d in p.deployments:
+            logs.deployment_log(d.id).unlink(missing_ok=True)
+        for j in p.jobs:
+            for r in j.runs:
+                logs.run_log(r.id).unlink(missing_ok=True)
         p.current_deployment_id = None
         db.flush()
         db.delete(p)

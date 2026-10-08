@@ -17,7 +17,7 @@ from app.auth.sessions import SESSION_COOKIE, LoginRequired, login_redirect_url
 from app.config import get_settings
 from app.db import init_engine, run_migrations, session_scope, utcnow
 from app.models import Deployment
-from app.web import routes_auth, routes_content, routes_projects, routes_users
+from app.web import routes_api, routes_auth, routes_content, routes_projects, routes_users
 from app.web.templating import render
 
 log = logging.getLogger("platform")
@@ -67,6 +67,7 @@ def create_app(background: bool = True) -> FastAPI:
     def healthz():
         return {"ok": True}
 
+    app.include_router(routes_api.router)
     app.include_router(routes_auth.router)
     app.include_router(routes_users.router)
     app.include_router(routes_projects.router)

@@ -106,6 +106,32 @@ Every `[[docs]]` entry appears under **Reports** on the project page. There you 
 
 Each render publishes the report at `/docs/<project>/<report>/` and adds a version to its history. Viewers find the latest version and earlier ones under **Versions** on the projects page (`/reports/<project>`). The last 20 versions per report are kept.
 
+## API and the Claude Code skill
+
+Admins can create **API tokens** on their Account page. They're sent as `Authorization: Bearer <token>`. The JSON API at `/api/v1` covers:
+- creating projects and deploying them
+- deployment and run status, with incremental logs
+- starting apps and reading their logs
+- running jobs and reports
+- secrets, viewer access and report schedules
+
+`controlplane/app/web/routes_api.py` lists every endpoint.
+
+The Claude Code skill `deploy-to-platform` uses this API. It lives in [claude-skills/deploy-to-platform](claude-skills/deploy-to-platform/); `claude-skills/install.sh` symlinks it into `~/.claude/skills/`. It does the following:
+- writes `platform.toml` and the dependency files
+- pushes to `/var/lib/platform/git/<name>.git`
+- creates and deploys the project
+- reads the build log and fixes what failed
+- checks that the app starts
+- sets report schedules and secrets
+
+Ask Claude something like "deploy this to the platform". The skill needs a token in `~/.config/platform/token`. Its helper also works on its own:
+
+```sh
+P=~/.claude/skills/deploy-to-platform/scripts/platform_cli.py
+$P check && $P push sales && $P ensure-project sales && $P deploy sales && $P app-check sales
+```
+
 ## Development
 
 ```sh

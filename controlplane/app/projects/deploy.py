@@ -88,16 +88,16 @@ def _run_deployment(dep_id: int) -> None:
             _set(dep_id, status="building")
             src = workdir / "src"
             workdir.mkdir(parents=True, exist_ok=True)
-            logs.append(log_path, f"[platform] cloning {project.git_url} ({project.branch})")
+            logs.append(log_path, f"[miniHost] cloning {project.git_url} ({project.branch})")
             sha, subject = git.clone(project, src)
-            logs.append(log_path, f"[platform] commit {sha[:12]}: {subject}")
+            logs.append(log_path, f"[miniHost] commit {sha[:12]}: {subject}")
             m = manifest_mod.load(src)
-            logs.append(log_path, "[platform] platform.toml:\n" + json.dumps(m, indent=2))
+            logs.append(log_path, "[miniHost] platform.toml:\n" + json.dumps(m, indent=2))
             tag = builder.image_tag(name, sha, dep_id)
             _set(dep_id, commit_sha=sha, commit_message=subject, manifest_json=json.dumps(m),
                  image_tag=tag)
             dockerfile = builder.prepare(m["runtime"], src)
-            logs.append(log_path, f"[platform] building image {tag} from {dockerfile}")
+            logs.append(log_path, f"[miniHost] building image {tag} from {dockerfile}")
             builder.build(name, src, dockerfile, tag, log_path)
 
             release = None
@@ -107,19 +107,19 @@ def _run_deployment(dep_id: int) -> None:
                 with session_scope() as db:
                     env = project_env(db.get(Project, project_id), m)
                     rid = release_id(db.get(Deployment, dep_id))
-                logs.append(log_path, "[platform] rendering reports")
+                logs.append(log_path, "[miniHost] rendering reports")
                 release = reports.render(project=name, image=tag, docs=m["docs"], targets=targets,
                                          release_id=rid, env=env, log_path=log_path,
                                          trigger="deploy", commit=sha)
             activate(dep_id, release_dir=release)
             _set(dep_id, status="success", finished_at=utcnow())
-            logs.append(log_path, "[platform] deployment succeeded and is now live")
+            logs.append(log_path, "[miniHost] deployment succeeded and is now live")
         except Exception as e:  # noqa: BLE001
             if isinstance(e, EXPECTED_ERRORS):
-                logs.append(log_path, f"[platform] FAILED: {e}")
+                logs.append(log_path, f"[miniHost] FAILED: {e}")
             else:
                 log.exception("deployment %s crashed", dep_id)
-                logs.append(log_path, f"[platform] FAILED (internal error):\n{traceback.format_exc()}")
+                logs.append(log_path, f"[miniHost] FAILED (internal error):\n{traceback.format_exc()}")
             _set(dep_id, status="failed", error=str(e), finished_at=utcnow())
             notify_failure(f"deployment of {name} failed", f"{e}\n\n{logs.tail(log_path, 4000)}")
         finally:
@@ -132,7 +132,7 @@ def _best_effort(log_path, what: str, fn, *args) -> None:
         fn(*args)
     except Exception as e:  # noqa: BLE001
         log.exception("%s failed", what)
-        logs.append(log_path, f"[platform] warning: {what} failed: {e}")
+        logs.append(log_path, f"[miniHost] warning: {what} failed: {e}")
 
 
 def _drop_app_row(name: str) -> None:
@@ -176,7 +176,7 @@ def activate(dep_id: int, release_dir=None) -> None:
     deploy_docs = [x for x in docs if x["render_on_deploy"]]
     if release_dir is None and deploy_docs and not reports.release_exists(name, rid):
         # rollback to a deployment whose rendered output was pruned
-        logs.append(log_path, "[platform] re-rendering reports for this version")
+        logs.append(log_path, "[miniHost] re-rendering reports for this version")
         release_dir = reports.render(project=name, image=image, docs=docs, targets=deploy_docs,
                                      release_id=rid, env=env, log_path=log_path,
                                      trigger="rollback", commit=sha)
@@ -201,7 +201,7 @@ def activate(dep_id: int, release_dir=None) -> None:
             j.render_docs_after = spec["render_docs_after"]
         for j in existing.values():
             if j.schedule_spec:
-                logs.append(log_path, f"[platform] job {j.name} was removed from platform.toml; "
+                logs.append(log_path, f"[miniHost] job {j.name} was removed from platform.toml; "
                                       "its schedule from the UI is dropped too")
             db.delete(j)
         _sync_report_jobs(db, p, docs)
@@ -234,12 +234,12 @@ def rollback(dep_id: int) -> None:
         with _project_locks[project_id]:
             log_path = logs.deployment_log(dep_id)
             try:
-                logs.append(log_path, "[platform] re-activating this deployment (rollback)")
+                logs.append(log_path, "[miniHost] re-activating this deployment (rollback)")
                 activate(dep_id)
-                logs.append(log_path, "[platform] rollback complete")
+                logs.append(log_path, "[miniHost] rollback complete")
             except Exception as e:  # noqa: BLE001
                 log.exception("rollback to %s failed", dep_id)
-                logs.append(log_path, f"[platform] rollback FAILED: {e}")
+                logs.append(log_path, f"[miniHost] rollback FAILED: {e}")
 
     _executor().submit(_do)
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Command-line helper for the self-hosted platform (stdlib only).
+"""Command-line helper for miniHost, the self-hosted platform (stdlib only).
 
 Configuration (env vars override files):
   PLATFORM_URL        default http://db-02.strigo.lab   (or ~/.config/platform/url)
@@ -60,7 +60,7 @@ def base_url() -> str:
 def token() -> str:
     t = _setting("PLATFORM_TOKEN", "token")
     if not t:
-        die("No API token. Create one under Account → API tokens on the platform, then:\n"
+        die("No API token. Create one under Account → API tokens in miniHost, then:\n"
             "  mkdir -p ~/.config/platform && echo '<token>' > ~/.config/platform/token "
             "&& chmod 600 ~/.config/platform/token", code=2)
     return t
@@ -128,7 +128,8 @@ def follow_log(kind: str, ident: int, quiet: bool = False) -> tuple[str, str]:
             chunks.append(text)
             if not quiet:
                 for line in text.splitlines():
-                    if line.startswith("[platform]") and not line.startswith("[platform] platform.toml"):
+                    # "[platform]" is the prefix of logs written before the rename to miniHost
+                    if line.startswith(("[miniHost]", "[platform]")) and " platform.toml:" not in line:
                         print("  " + line, flush=True)
         if headers.get("X-Finished") == "true" and not text:
             break
@@ -159,7 +160,7 @@ def interesting_tail(log: str, before: int = 4, after: int = 22) -> str:
         if not line or re.match(r"^(sha256:|extracting|DONE|CACHED|resolve |transferring|\[internal\])", line):
             continue
         lines.append(line)
-    hits = [i for i, l in enumerate(lines) if ERROR_RE.search(l) and not l.startswith("[platform] cloning")]
+    hits = [i for i, l in enumerate(lines) if ERROR_RE.search(l) and not l.startswith(("[miniHost] cloning", "[platform] cloning"))]
     if not hits:
         return "\n".join(lines[-40:])
     first = hits[0]
@@ -434,7 +435,7 @@ def cmd_secret(a):
         if value.endswith("\n"):
             value = value[:-1]
         if not value:
-            die("pipe the value on stdin, e.g. printf %s \"$VALUE\" | platform_cli.py secret set NAME KEY")
+            die("pipe the value on stdin, e.g. printf %s \"$VALUE\" | minihost_cli.py secret set NAME KEY")
         api("PUT", f"/projects/{a.name}/secrets/{a.key}", {"value": value})
         print(f"secret {a.key} set on {a.name} (applies to new runs/renders and the next app start)")
     else:

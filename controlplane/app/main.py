@@ -57,7 +57,7 @@ def create_app(background: bool = True) -> FastAPI:
             from app.runtime import jobs
             jobs.shutdown()
 
-    app = FastAPI(title="Platform", lifespan=lifespan, docs_url=None, redoc_url=None)
+    app = FastAPI(title="miniHost", lifespan=lifespan, docs_url=None, redoc_url=None)
     app.add_middleware(SessionMiddleware, secret_key=s.secret_key, session_cookie=SESSION_COOKIE,
                        max_age=s.session_max_age_days * 86400, same_site="lax",
                        https_only=s.cookie_secure)

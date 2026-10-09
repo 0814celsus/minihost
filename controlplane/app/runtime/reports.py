@@ -98,7 +98,7 @@ def render_script(docs: list[dict], targets: list[dict]) -> str:
     for d in targets:
         s = slot(d, docs)
         out = "/out" + (f"/{s}" if s else "")
-        lines.append(f"echo {shlex.quote('[platform] rendering ' + d['path'] + ' (' + TYPE_LABELS[doc_type(d['path'])] + ')')}")
+        lines.append(f"echo {shlex.quote('[miniHost] rendering ' + d['path'] + ' (' + TYPE_LABELS[doc_type(d['path'])] + ')')}")
         lines.append(render_command(d, out))
     return "\n".join(lines)
 

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block title %}Platform{% endblock %}</title>
+  <title>{% block title %}miniHost{% endblock %}</title>
   <link rel="stylesheet" href="/static/style.css">
   <script src="/static/htmx.min.js" defer></script>
 </head>
@@ -11,7 +11,7 @@
 {% if user %}
 <header class="top">
   <div class="inner">
-    <a class="brand" href="/">Platform</a>
+    <a class="brand" href="/">miniHost</a>
     <nav>
       <a href="/" {% if request.url.path == "/" %}class="on"{% endif %}>Projects</a>
       {% if user.is_admin %}<a href="/users" {% if request.url.path.startswith("/users") %}class="on"{% endif %}>Users</a>{% endif %}

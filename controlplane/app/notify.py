@@ -20,7 +20,7 @@ def notify_failure(subject: str, body: str) -> None:
 def _send(subject: str, body: str) -> None:
     s = get_settings()
     msg = EmailMessage()
-    msg["From"], msg["To"], msg["Subject"] = s.smtp_from, s.notify_email, f"[platform] {subject}"
+    msg["From"], msg["To"], msg["Subject"] = s.smtp_from, s.notify_email, f"[miniHost] {subject}"
     msg.set_content(body)
     try:
         with smtplib.SMTP(s.smtp_host, s.smtp_port, timeout=30) as smtp:

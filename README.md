@@ -1,4 +1,4 @@
-# Platform
+# miniHost
 
 Self-hosted hosting for Python and R projects on one machine:
 
@@ -15,6 +15,8 @@ Browser ──► Traefik :80 ──┬─► /           control plane (FastAPI
 ```
 
 See [docs/admin.md](docs/admin.md) for how it works and how to operate it.
+
+Technical names still use `platform`: the `PLATFORM_*` settings, `/var/lib/platform`, the `platform.toml` manifest, Docker image and network names, and the `X-Platform-User` header. Renaming them would mean migrating data and changing deployed apps, so they stay.
 
 ## Install
 
@@ -33,7 +35,7 @@ To log in through Keycloak, follow "Single sign-on" in [docs/admin.md](docs/admi
 
 1. Add a `platform.toml` to your repository; the reference is below. Working examples are in [examples/](examples/).
 2. In the UI, go to **New project** and enter the repository URL. This can be HTTPS with a token, SSH with a deploy key, or a bare repository on this server, such as `/var/lib/platform/git/sales.git`.
-3. Deploy. The platform then:
+3. Deploy. miniHost then:
    - clones the branch and validates `platform.toml`
    - builds an image
    - renders the Quarto docs
@@ -119,7 +121,7 @@ Admins can create **API tokens** on their Account page. They're sent as `Authori
 
 `controlplane/app/web/routes_api.py` lists every endpoint.
 
-The Claude Code skill `deploy-to-platform` uses this API. It lives in [claude-skills/deploy-to-platform](claude-skills/deploy-to-platform/); `claude-skills/install.sh` symlinks it into `~/.claude/skills/`. It does the following:
+The Claude Code skill `deploy-to-minihost` uses this API. It lives in [claude-skills/deploy-to-minihost](claude-skills/deploy-to-minihost/); `claude-skills/install.sh` symlinks it into `~/.claude/skills/`. It does the following:
 - writes `platform.toml` and the dependency files
 - pushes to `/var/lib/platform/git/<name>.git`
 - creates and deploys the project
@@ -127,10 +129,10 @@ The Claude Code skill `deploy-to-platform` uses this API. It lives in [claude-sk
 - checks that the app starts
 - sets report schedules and secrets
 
-Ask Claude something like "deploy this to the platform". The skill needs a token in `~/.config/platform/token`. Its helper also works on its own:
+Ask Claude something like "deploy this to miniHost". The skill needs a token in `~/.config/platform/token`. Its helper also works on its own:
 
 ```sh
-P=~/.claude/skills/deploy-to-platform/scripts/platform_cli.py
+P=~/.claude/skills/deploy-to-minihost/scripts/minihost_cli.py
 $P check && $P push sales && $P ensure-project sales && $P deploy sales && $P app-check sales
 ```
 

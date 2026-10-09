@@ -142,8 +142,8 @@ def execute_run(run_id: int, container: Container | None = None) -> None:
         return _execute_report(run_id, ctx)
     try:
         if container is None:
-            logs.append(log_path, f"[platform] {ctx['project']}/{ctx['job']} run #{run_id} "
-                                  f"image {ctx['image']}\n[platform] $ {' '.join(ctx['command'])}")
+            logs.append(log_path, f"[miniHost] {ctx['project']}/{ctx['job']} run #{run_id} "
+                                  f"image {ctx['image']}\n[miniHost] $ {' '.join(ctx['command'])}")
             container = start_container(
                 project=ctx["project"], image=ctx["image"], command=ctx["command"], env=ctx["env"],
                 labels=labels(ctx["project"], "job", **{LABEL_RUN_ID: str(run_id)}),
@@ -152,11 +152,11 @@ def execute_run(run_id: int, container: Container | None = None) -> None:
                 db.get(Run, run_id).container_id = container.id
             result = follow(container, log_path, time.time() + ctx["timeout"])
         else:
-            logs.append(log_path, "[platform] re-attached after control-plane restart")
+            logs.append(log_path, "[miniHost] re-attached after control-plane restart")
             deadline = started_at.replace(tzinfo=UTC).timestamp() + ctx["timeout"]
             result = follow(container, log_path, deadline, since=int(time.time()))
         status = "success" if result.ok else ("timed_out" if result.timed_out else "failed")
-        logs.append(log_path, f"[platform] finished: {status} (exit code {result.exit_code})")
+        logs.append(log_path, f"[miniHost] finished: {status} (exit code {result.exit_code})")
         if result.ok and ctx["render_after"] and ctx["docs"]:
             release = reports.render(project=ctx["project"], image=ctx["image"], docs=ctx["docs"],
                                      targets=ctx["docs"], release_id=f"{ctx['sha'][:12]}-r{run_id}",
@@ -164,11 +164,11 @@ def execute_run(run_id: int, container: Container | None = None) -> None:
                                      commit=ctx["sha"], run_id=run_id)
             reports.publish(ctx["project"], release)
             reports.prune_releases(ctx["project"], s.keep_deployments)
-            logs.append(log_path, "[platform] reports re-rendered and published")
+            logs.append(log_path, "[miniHost] reports re-rendered and published")
     except Exception as e:  # noqa: BLE001 - record any failure on the run
         log.exception("run %s failed", run_id)
         status, error = "failed", str(e)
-        logs.append(log_path, f"[platform] error: {e}")
+        logs.append(log_path, f"[miniHost] error: {e}")
 
     _finish(run_id, ctx, status, result.exit_code, error, log_path)
 
@@ -192,14 +192,14 @@ def _execute_report(run_id: int, ctx: dict) -> None:
     status, error = "success", None
     if ctx["report"] is None:
         status, error = "failed", f"{ctx['doc_path']} is not in the live version's platform.toml"
-        logs.append(log_path, f"[platform] {error}")
+        logs.append(log_path, f"[miniHost] {error}")
         return _finish(run_id, ctx, status, None, error, log_path)
 
     def on_start(container):
         with session_scope() as db:
             db.get(Run, run_id).container_id = container.id
 
-    logs.append(log_path, f"[platform] {ctx['project']}: rendering {ctx['doc_path']} (run #{run_id}, "
+    logs.append(log_path, f"[miniHost] {ctx['project']}: rendering {ctx['doc_path']} (run #{run_id}, "
                           f"{ctx['trigger']}) with image {ctx['image']}")
     try:
         release = reports.render(
@@ -209,14 +209,14 @@ def _execute_report(run_id: int, ctx: dict) -> None:
             timeout_seconds=ctx["timeout"], on_start=on_start)
         reports.publish(ctx["project"], release)
         reports.prune_releases(ctx["project"], s.keep_deployments)
-        logs.append(log_path, "[platform] published")
+        logs.append(log_path, "[miniHost] published")
     except reports.RenderError as e:
         status, error = ("timed_out" if "timed out" in str(e) else "failed"), str(e)
-        logs.append(log_path, f"[platform] {e}")
+        logs.append(log_path, f"[miniHost] {e}")
     except Exception as e:  # noqa: BLE001
         log.exception("report run %s failed", run_id)
         status, error = "failed", str(e)
-        logs.append(log_path, f"[platform] error: {e}")
+        logs.append(log_path, f"[miniHost] error: {e}")
     _finish(run_id, ctx, status, None, error, log_path)
 
 

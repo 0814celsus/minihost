@@ -1,19 +1,19 @@
 ---
-name: deploy-to-platform
-description: Deploy Python or R projects to Christoph's self-hosted platform at http://db-02.strigo.lab — Shiny apps (R or Python), scheduled scripts/ETL jobs, and reports (Quarto, R Markdown, Jupyter, marimo). Writes platform.toml and dependency files, pushes to the platform's git repo, creates the project, deploys, reads the build log and fixes errors, checks the app starts, and sets report schedules, secrets and viewer access. Use this whenever the user wants to deploy, publish, host, ship, put online, redeploy or update something on "the platform" / db-02, schedule a script or report to run there, or share a Shiny app or report with colleagues — even if they don't say "deploy".
+name: deploy-to-minihost
+description: Deploy Python or R projects to miniHost, Christoph's self-hosted platform at http://db-02.strigo.lab — Shiny apps (R or Python), scheduled scripts/ETL jobs, and reports (Quarto, R Markdown, Jupyter, marimo). Writes platform.toml and dependency files, pushes to miniHost's git repo, creates the project, deploys, reads the build log and fixes errors, checks the app starts, and sets job/report schedules, secrets and viewer access. Use this whenever the user wants to deploy, publish, host, ship, put online, redeploy or update something on miniHost / "the platform" / db-02, schedule a script or report to run there, or share a Shiny app or report with colleagues — even if they don't say "deploy".
 ---
 
-# Deploy to the platform
+# Deploy to miniHost
 
-The platform runs each project — one git repo — in its own Docker image built from a
+miniHost (also called "the platform") runs each project — one git repo — in its own Docker image built from a
 `platform.toml` at the repo root. A project can have one web **app**, any number of **reports**
 (rendered to HTML and published with version history) and **jobs** (scripts on a cron schedule).
 Everything of a project shares a persistent `/data` folder.
 
-All platform actions go through the bundled helper (stdlib Python, no installs needed):
+All miniHost actions go through the bundled helper (stdlib Python, no installs needed):
 
 ```bash
-P="python3 ~/.claude/skills/deploy-to-platform/scripts/platform_cli.py"
+P="python3 ~/.claude/skills/deploy-to-minihost/scripts/minihost_cli.py"
 ```
 
 Read `references/platform-toml.md` before writing or changing a platform.toml, and
@@ -22,7 +22,7 @@ Read `references/platform-toml.md` before writing or changing a platform.toml, a
 ## 1. Check access
 
 Run `$P whoami`. If it reports no token or HTTP 401, stop and tell the user to create a token
-on the platform (Account → API tokens) and save it with
+in miniHost (Account → API tokens) and save it with
 `mkdir -p ~/.config/platform && echo '<token>' > ~/.config/platform/token && chmod 600 ~/.config/platform/token`.
 Don't try to work around a missing token.
 

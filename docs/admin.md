@@ -1,4 +1,4 @@
-# Operating the platform
+# Operating miniHost
 
 ## Components
 
@@ -113,8 +113,8 @@ In your realm, go to **Clients → Create client**:
 | Client ID | `platform` |
 | Client authentication | **On** (confidential client) |
 | Authentication flow | Standard flow only |
-| Valid redirect URIs | `http://<platform-host>/auth/oidc/callback` |
-| Valid post logout redirect URIs | `http://<platform-host>/login*` |
+| Valid redirect URIs | `http://<minihost-host>/auth/oidc/callback` |
+| Valid post logout redirect URIs | `http://<minihost-host>/login*` |
 | Web origins | `+` |
 
 Then:
@@ -127,9 +127,9 @@ Create a realm role `platform-admin`, and assign it to your admins (directly or 
 - a client role `platform-admin` on the `platform` client
 - a group named `platform-admin`, if you add a "Group Membership" mapper to the client
 
-Keycloak's default `roles` client scope already puts roles into the access token, which is where the platform reads them. Admin status is updated at every login, so removing the role demotes the user the next time they log in.
+Keycloak's default `roles` client scope already puts roles into the access token, which is where miniHost reads them. Admin status is updated at every login, so removing the role demotes the user the next time they log in.
 
-### 3. Configure the platform
+### 3. Configure miniHost
 
 Add to `.env`, then run `docker compose up -d`:
 
@@ -145,7 +145,7 @@ The issuer URL must be reachable from users' browsers **and** from the control-p
 Check the setup with a real account:
 
 ```sh
-scripts/oidc_smoke.py --base http://<platform-host> --user <keycloak user> --password '...' --admin
+scripts/oidc_smoke.py --base http://<minihost-host> --user <keycloak user> --password '...' --admin
 ```
 
 ### How it behaves
@@ -155,7 +155,7 @@ scripts/oidc_smoke.py --base http://<platform-host> --user <keycloak user> --pas
 - **Session length:** sessions last `PLATFORM_OIDC_SESSION_HOURS` (12 by default) and are then renewed through Keycloak. A user you disable in Keycloak therefore loses access within that time. To cut someone off immediately, delete them on the Users page; they're re-created only if Keycloak still lets them log in.
 - **Logout:** logging out also ends the Keycloak session.
 - **Name clashes:** a Keycloak username that matches an existing *local* account is refused, so nobody can take over a local admin through Keycloak. Rename or delete the local account to allow it.
-- **Passwords:** single sign-on users have no platform password. Password resets and the admin toggle don't apply to them.
+- **Passwords:** single sign-on users have no miniHost password. Password resets and the admin toggle don't apply to them.
 - **Break-glass:** keep at least one local admin, so you can still get in if Keycloak is down. Local login is restricted (`PLATFORM_LOCAL_LOGIN`) only while single sign-on is configured, so a broken OIDC setup can't lock you out.
 
 ## Configuration (`.env`)
@@ -183,7 +183,7 @@ Apply changes with `docker compose up -d`.
 
 ## Routine tasks
 
-- **Update the platform:** `git pull && docker compose up -d --build`. Running jobs re-attach after the restart.
+- **Update miniHost:** `git pull && docker compose up -d --build`. Running jobs re-attach after the restart.
 - **Update R or Python or Quarto:** edit `base-images/*/Dockerfile`, run `base-images/build.sh`, then redeploy the projects.
 - **Back up:** `scripts/backup.sh` writes `/var/lib/platform/backups/platform-<time>.tar.gz`, containing a consistent SQLite snapshot plus `data/` and `sites/`. Schedule it with cron on the host and copy the tarballs and `.env` off the machine.
 - **Free disk space:** old project images are pruned automatically. The BuildKit cache is not, so run `docker builder prune --filter until=168h` now and then.

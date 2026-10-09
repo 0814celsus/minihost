@@ -71,7 +71,7 @@ def follow(container: Container, log_path: Path, deadline: float, since: int | N
         remove_container(container)
     if timed_out.is_set():
         with open(log_path, "a") as f:
-            f.write("\n[platform] killed: exceeded timeout\n")
+            f.write("\n[miniHost] killed: exceeded timeout\n")
     return RunResult(exit_code=exit_code, timed_out=timed_out.is_set())
 
 

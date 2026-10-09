@@ -1,7 +1,7 @@
 # Troubleshooting failed deployments, apps and runs
 
-Read the log excerpt `$P` (platform_cli.py) prints first; the full log path is printed too (grep it).
-The deployment log has these phases, each announced by a `[platform]` line: cloning →
+Read the log excerpt `$P` (minihost_cli.py) prints first; the full log path is printed too (grep it).
+The deployment log has these phases, each announced by a `[miniHost]` line: cloning →
 platform.toml → building image → rendering reports → live. Failure in a phase means:
 
 | Symptom (log / error) | Cause | Fix |

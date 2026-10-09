@@ -96,7 +96,7 @@ def deploy(c: Client, name: str, visibility: str):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--base", default="http://localhost")
+    ap.add_argument("--base", default="https://minihost.strigo.lab")
     ap.add_argument("--user", default="admin")
     ap.add_argument("--password", required=True)
     ap.add_argument("--restart-cmd", help="shell command that restarts the control plane mid-job")

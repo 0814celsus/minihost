@@ -12,6 +12,11 @@ if [ ! -f .env ]; then
   echo "Created .env with a random secret key."
 fi
 
+if [ ! -f certs/server.crt ]; then
+  scripts/make-cert.sh "$(hostname -f)" "$(hostname -s)" localhost
+  echo "Import certs/minihost-ca.crt into browsers/OS trust stores of the machines that use miniHost."
+fi
+
 ./base-images/build.sh
 docker compose up -d --build
 

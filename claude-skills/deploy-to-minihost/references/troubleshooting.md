@@ -22,6 +22,7 @@ platform.toml → building image → rendering reports → live. Failure in a ph
 | `A project called x already exists` (409) | name taken | use `status` to check it is the same project, or pick another name |
 | HTTP 401 | token missing/expired/revoked | new token on the Account page, save to `~/.config/platform/token` |
 | HTTP 403 `needs an admin account` | token of a viewer | token must belong to an admin |
+| `CERTIFICATE_VERIFY_FAILED` | miniHost's local CA isn't trusted on this machine | copy `certs/minihost-ca.crt` from db-02 to `~/.config/platform/ca.crt` |
 
 ## App starts but isn't healthy (`app-check` FAILED)
 

@@ -2,8 +2,10 @@
 """Command-line helper for miniHost, the self-hosted platform (stdlib only).
 
 Configuration (env vars override files):
-  PLATFORM_URL        default http://db-02.strigo.lab   (or ~/.config/platform/url)
+  PLATFORM_URL        default https://minihost.strigo.lab (or ~/.config/platform/url)
   PLATFORM_TOKEN      API token                          (or ~/.config/platform/token)
+  PLATFORM_CA_FILE    CA certificate to trust for HTTPS  (or ~/.config/platform/ca.crt;
+                      not needed where miniHost's CA is in the system trust store)
   PLATFORM_GIT_HOST   SSH host with the bare repos       default db-02.strigo.lab
   PLATFORM_GIT_DIR    bare repo directory                default /var/lib/platform/git
 
@@ -29,6 +31,7 @@ import argparse
 import json
 import os
 import re
+import ssl
 import subprocess
 import sys
 import tempfile
@@ -54,7 +57,15 @@ def _setting(env: str, file: str, default: str | None = None) -> str | None:
 
 
 def base_url() -> str:
-    return _setting("PLATFORM_URL", "url", "http://db-02.strigo.lab").rstrip("/")
+    return _setting("PLATFORM_URL", "url", "https://minihost.strigo.lab").rstrip("/")
+
+
+def _ssl_context():
+    ctx = ssl.create_default_context()
+    ca = os.environ.get("PLATFORM_CA_FILE") or (str(CONFIG_DIR / "ca.crt") if (CONFIG_DIR / "ca.crt").is_file() else None)
+    if ca:
+        ctx.load_verify_locations(ca)
+    return ctx
 
 
 def token() -> str:
@@ -80,7 +91,7 @@ def api(method: str, path: str, body=None, raw: bool = False, text_body: str | N
         data, headers["Content-Type"] = json.dumps(body).encode(), "application/json"
     req = urllib.request.Request(base_url() + "/api/v1" + path, data=data, method=method, headers=headers)
     try:
-        with urllib.request.urlopen(req, timeout=60) as r:
+        with urllib.request.urlopen(req, timeout=60, context=_ssl_context()) as r:
             payload = r.read().decode(errors="replace")
             return (payload, r.headers) if raw else (json.loads(payload) if payload else None)
     except urllib.error.HTTPError as e:
@@ -91,7 +102,11 @@ def api(method: str, path: str, body=None, raw: bool = False, text_body: str | N
             detail = payload
         raise ApiError(e.code, detail) from None
     except urllib.error.URLError as e:
-        die(f"can't reach {base_url()}: {e.reason}", code=2)
+        hint = ""
+        if "CERTIFICATE_VERIFY_FAILED" in str(e.reason):
+            hint = ("\nminiHost's certificate isn't trusted here: copy certs/minihost-ca.crt from the server "
+                    "to ~/.config/platform/ca.crt (or set PLATFORM_CA_FILE)")
+        die(f"can't reach {base_url()}: {e.reason}{hint}", code=2)
 
 
 class ApiError(Exception):

@@ -27,7 +27,7 @@ scripts/install.sh            # creates .env and /var/lib/platform, builds base 
 docker compose exec controlplane python -m app.cli create-user <you> --admin
 ```
 
-Open `http://<server>/` and log in. The platform serves plain HTTP and is meant for a VPN or internal network (see "Security" in the admin docs).
+Open `https://<server>/` and log in. The install creates a local CA and certificate. Import `certs/minihost-ca.crt` into your browser, or see "HTTPS" in the admin docs for using your own certificate or putting miniHost behind an existing nginx (as on db-02: https://minihost.strigo.lab).
 
 To log in through Keycloak, follow "Single sign-on" in [docs/admin.md](docs/admin.md#single-sign-on-keycloak).
 

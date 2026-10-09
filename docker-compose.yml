@@ -5,11 +5,28 @@ name: platform
 services:
   traefik:
     image: traefik:v3.6
+    # Static configuration as arguments so the HTTPS port can come from .env.
+    # Plain HTTP only redirects to HTTPS; routes come from Docker labels + dynamic.yml.
+    command:
+      - --entrypoints.web.address=:80
+      # port users reach HTTPS on (443 also when a reverse proxy like nginx sits in front)
+      - --entrypoints.web.http.redirections.entrypoint.to=:${PLATFORM_PUBLIC_HTTPS_PORT:-443}
+      - --entrypoints.web.http.redirections.entrypoint.scheme=https
+      - --entrypoints.web.http.redirections.entrypoint.permanent=true
+      - --entrypoints.websecure.address=:${PLATFORM_HTTPS_PORT:-443}
+      - --providers.docker.exposedbydefault=false
+      - --providers.docker.network=platform
+      - --providers.file.filename=/etc/traefik/dynamic.yml
+      - --providers.file.watch=true
+      - --log.level=INFO
+      - --accesslog=true
     ports:
       - "${PLATFORM_HTTP_PORT:-80}:80"
+      # set PLATFORM_HTTPS_BIND=127.0.0.1 when a reverse proxy on this host forwards to it
+      - "${PLATFORM_HTTPS_BIND:-0.0.0.0}:${PLATFORM_HTTPS_PORT:-443}:${PLATFORM_HTTPS_PORT:-443}"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
-      - ./traefik/traefik.yml:/etc/traefik/traefik.yml:ro
+      - ./certs:/certs:ro
       - ./traefik/dynamic.yml:/etc/traefik/dynamic.yml:ro
     networks: [platform]
     restart: unless-stopped
@@ -36,7 +53,8 @@ services:
       traefik.enable: "true"
       traefik.http.routers.controlplane.rule: "PathPrefix(`/`)"
       traefik.http.routers.controlplane.priority: "1"
-      traefik.http.routers.controlplane.entrypoints: web
+      traefik.http.routers.controlplane.entrypoints: websecure
+      traefik.http.routers.controlplane.tls: "true"
       traefik.http.services.controlplane.loadbalancer.server.port: "8000"
     restart: unless-stopped
 
@@ -50,7 +68,8 @@ services:
       traefik.enable: "true"
       traefik.http.routers.docs.rule: "PathPrefix(`/docs/`)"
       traefik.http.routers.docs.priority: "50"
-      traefik.http.routers.docs.entrypoints: web
+      traefik.http.routers.docs.entrypoints: websecure
+      traefik.http.routers.docs.tls: "true"
       traefik.http.routers.docs.middlewares: platform-auth@file
       traefik.http.services.docs.loadbalancer.server.port: "80"
     restart: unless-stopped

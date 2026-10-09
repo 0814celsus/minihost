@@ -9,3 +9,18 @@ http:
         maxResponseBodySize: 65536
         authResponseHeaders:
           - X-Platform-User
+
+tls:
+  # certs/ is created by scripts/make-cert.sh (local CA) or holds a certificate
+  # from a real CA; Traefik picks up a replaced file without a restart.
+  certificates:
+    - certFile: /certs/server.crt
+      keyFile: /certs/server.key
+  stores:
+    default:
+      defaultCertificate:
+        certFile: /certs/server.crt
+        keyFile: /certs/server.key
+  options:
+    default:
+      minVersion: VersionTLS12

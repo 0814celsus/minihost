@@ -171,7 +171,10 @@ scripts/oidc_smoke.py --base http://<minihost-host> --user <keycloak user> --pas
 | `PLATFORM_MAX_CONCURRENT_JOBS` / `_BUILDS` | `4` / `2` | |
 | `PLATFORM_APP_CPUS` / `PLATFORM_JOB_CPUS` | `2` / `4` | CPU limit per container |
 | `PLATFORM_DEFAULT_APP_MEMORY` / `_JOB_MEMORY` | `2g` / `4g` | |
-| `PLATFORM_COOKIE_SECURE` | `false` | set to `true` if you put HTTPS in front |
+| `PLATFORM_COOKIE_SECURE` | `false` | `true` with HTTPS (session cookies only over TLS) |
+| `PLATFORM_HTTPS_PORT` | `443` | port Traefik serves HTTPS on (8443 here, behind nginx) |
+| `PLATFORM_HTTPS_BIND` | `0.0.0.0` | `127.0.0.1` when a reverse proxy on this host forwards to Traefik |
+| `PLATFORM_PUBLIC_HTTPS_PORT` | `443` | port plain-HTTP requests are redirected to |
 | `PLATFORM_OIDC_ISSUER`, `_CLIENT_ID`, `_CLIENT_SECRET` | –, `platform`, – | single sign-on; off while the issuer is unset |
 | `PLATFORM_OIDC_ADMIN_ROLE` | `platform-admin` | Keycloak role or group that makes a user an admin |
 | `PLATFORM_OIDC_SESSION_HOURS` | `12` | how long a single sign-on session lasts before Keycloak is asked again |
@@ -180,6 +183,25 @@ scripts/oidc_smoke.py --base http://<minihost-host> --user <keycloak user> --pas
 | `PLATFORM_SMTP_*`, `PLATFORM_NOTIFY_EMAIL` | – | e-mail on failed jobs and deployments |
 
 Apply changes with `docker compose up -d`.
+
+## HTTPS
+
+Traefik serves HTTPS with the certificate in `certs/server.crt` and `certs/server.key`. Plain HTTP on port 80 only redirects to HTTPS.
+
+**Certificates:** `scripts/make-cert.sh <name> [more names/IPs]` creates a small local CA (`certs/minihost-ca.crt`, valid 10 years) and a server certificate signed by it (825 days). Re-run it to renew or add names. The CA stays the same, so nothing has to be imported again.
+- **Browsers:** import `certs/minihost-ca.crt` into each browser or OS that uses miniHost. In Firefox, choose Settings → Certificates → Authorities → Import and tick "websites".
+- **Linux machines:** copy it to `/usr/local/share/ca-certificates/` and run `update-ca-certificates`. db-02 already trusts it, so the Claude Code helper, curl and git hooks work there.
+- **Other Claude Code machines:** copy the file to `~/.config/platform/ca.crt`.
+- **Certificate from a real CA** (e.g. FreeIPA): put it in `certs/server.crt` (full chain) and `certs/server.key` instead.
+
+**This host:** an nginx already serves `https://db-02.strigo.lab/` on port 443 (the "nisi-per-quack" site). miniHost therefore runs as follows:
+- **Address:** miniHost has its own name, **https://minihost.strigo.lab**, which needs a DNS A record pointing to 192.168.31.28.
+- **nginx:** the site file `/etc/nginx/sites-available/minihost` (linked in `sites-enabled`) forwards that name to Traefik on `127.0.0.1:8443`. It passes the websocket headers Shiny needs, and switches off buffering for live logs.
+- **Certificate copy:** nginx uses a copy of the certificate in `/etc/nginx/ssl/minihost/`. After renewing, copy `certs/server.crt` and `certs/server.key` there again and run `sudo systemctl reload nginx`.
+- **.env:** `PLATFORM_HTTPS_PORT=8443`, `PLATFORM_HTTPS_BIND=127.0.0.1`, `PLATFORM_PUBLIC_URL=https://minihost.strigo.lab` and `PLATFORM_COOKIE_SECURE=true`.
+- **Keycloak:** the client's redirect URI is `https://minihost.strigo.lab/auth/oidc/callback`, and its post-logout URI is `https://minihost.strigo.lab/login*`.
+
+**Hosts without another web server:** leave `PLATFORM_HTTPS_PORT` at 443, and Traefik serves HTTPS directly.
 
 ## Routine tasks
 
@@ -191,7 +213,7 @@ Apply changes with `docker compose up -d`.
 
 ## Security notes
 
-- **HTTP only.** The stack is meant for a VPN or internal network. Passwords, session cookies and the OIDC login redirect travel unencrypted. Keycloak itself should be served over HTTPS. To expose it more widely, put TLS in front: Tailscale HTTPS, or a Traefik `websecure` entrypoint with certificates. Then set `PLATFORM_COOKIE_SECURE=true`.
+- **HTTPS with a local CA.** Traffic is encrypted, but browsers only trust it after the CA is imported. Meant for a VPN or internal network.
 - **The control plane is root on the host**, because it has the Docker socket. Protect the admin accounts accordingly.
 - **Project code is trusted code.** Apps and docs are served from the same origin as the control plane, so JavaScript in a deployed app runs with the visiting user's session. Only deploy code you trust. Viewers can't deploy.
 - Project containers run as an unprivileged user (uid 10001) with memory and CPU limits. They can reach the network, including other containers on the `platform` network.

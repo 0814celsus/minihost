@@ -30,6 +30,8 @@ def test_traefik_labels_route_and_strip_prefix():
     assert labels["traefik.http.middlewares.app-sales-strip.stripprefix.prefixes"] == "/apps/sales"
     assert "platform-auth@file" in labels["traefik.http.routers.app-sales.middlewares"]
     assert labels["traefik.http.services.app-sales.loadbalancer.server.port"] == "3838"
+    assert labels["traefik.http.routers.app-sales.entrypoints"] == "websecure"
+    assert labels["traefik.http.routers.app-sales.tls"] == "true"
 
 
 def test_net_activity_ignores_background_noise():

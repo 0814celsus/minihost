@@ -1,6 +1,6 @@
 ---
 name: deploy-to-minihost
-description: Deploy Python or R projects to miniHost, Christoph's self-hosted platform at http://db-02.strigo.lab — Shiny apps (R or Python), scheduled scripts/ETL jobs, and reports (Quarto, R Markdown, Jupyter, marimo). Writes platform.toml and dependency files, pushes to miniHost's git repo, creates the project, deploys, reads the build log and fixes errors, checks the app starts, and sets job/report schedules, secrets and viewer access. Use this whenever the user wants to deploy, publish, host, ship, put online, redeploy or update something on miniHost / "the platform" / db-02, schedule a script or report to run there, or share a Shiny app or report with colleagues — even if they don't say "deploy".
+description: Deploy Python or R projects to miniHost, Christoph's self-hosted platform at https://minihost.strigo.lab (on db-02) — Shiny apps (R or Python), scheduled scripts/ETL jobs, and reports (Quarto, R Markdown, Jupyter, marimo). Writes platform.toml and dependency files, pushes to miniHost's git repo, creates the project, deploys, reads the build log and fixes errors, checks the app starts, and sets job/report schedules, secrets and viewer access. Use this whenever the user wants to deploy, publish, host, ship, put online, redeploy or update something on miniHost / "the platform" / db-02, schedule a script or report to run there, or share a Shiny app or report with colleagues — even if they don't say "deploy".
 ---
 
 # Deploy to miniHost

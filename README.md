@@ -93,16 +93,18 @@ Apps also receive the logged-in user's name in the `X-Platform-User` request hea
 
 Apps are served under `/apps/<project>/`, so use relative URLs. Shiny does this by default.
 
-### Scheduled reports
+### Schedules for reports and jobs
 
-Every `[[docs]]` entry appears under **Reports** on the project page. There you can:
-- **Render now:** render that report on its own, with fresh data.
+Every `[[docs]]` entry appears under **Reports**, and every `[[jobs]]` entry under **Jobs**, on the project page. There you can:
+- **Render now / Run now:** render that report on its own with fresh data, or run the job.
 - **Schedule…:** pick a start day on a calendar and a time, then choose how often:
   - daily
   - weekly, on the weekdays you tick
   - monthly, on a chosen day of the month or the last day
 
   A live preview lists the next five runs. Times are in the timezone you pick, `PLATFORM_TIMEZONE` by default, and stay at the same local time across daylight saving changes.
+
+A job's `schedule` cron line in `platform.toml` is its default. A schedule set in the UI replaces it, survives redeploys, and **Use the platform.toml schedule** switches back. Jobs without a cron line (manual only) can be scheduled the same way.
 
 Each render publishes the report at `/docs/<project>/<report>/` and adds a version to its history. Viewers find the latest version and earlier ones under **Versions** on the projects page (`/reports/<project>`). The last 20 versions per report are kept.
 

@@ -5,19 +5,22 @@
 <p class="small"><a href="/projects/{{ p.name }}">← {{ p.name }}</a></p>
 <div class="row">
   <h1>{{ j.doc_path if j.is_report else j.name }}</h1>
-  {% if (j.schedule or j.schedule_spec) and not j.enabled %}{{ m.badge("disabled") }}{% endif %}
+  {% if j.has_schedule and not j.enabled %}{{ m.badge("disabled") }}{% endif %}
   <span class="spacer"></span>
   {{ m.post_button("/jobs/%d/run" % j.id, "Run now", "primary") }}
-  {% if j.schedule or j.schedule_spec %}{{ m.post_button("/jobs/%d/toggle" % j.id, "Pause schedule" if j.enabled else "Resume schedule") }}{% endif %}
+  <a class="button" href="/schedules/{{ j.id }}">{{ "Edit schedule" if j.spec else "Schedule…" }}</a>
+  {% if j.has_schedule %}{{ m.post_button("/jobs/%d/toggle" % j.id, "Pause schedule" if j.enabled else "Resume schedule") }}{% endif %}
 </div>
 <div class="card">
   <dl class="kv">
     {% if j.is_report %}
-    <dt>Renders</dt><dd><code>{{ j.doc_path }}</code> · <a href="/schedules/{{ j.id }}">edit schedule</a></dd>
+    <dt>Renders</dt><dd><code>{{ j.doc_path }}</code></dd>
     <dt>Schedule</dt><dd>{% if j.spec %}{{ describe(j.spec) }}{% if next_run %} · next {{ next_run.strftime("%Y-%m-%d %H:%M %Z") }}{% endif %}{% else %}not scheduled{% endif %}</dd>
     {% else %}
     <dt>Command</dt><dd><code>{{ j.command | join(" ") }}</code></dd>
-    <dt>Schedule</dt><dd>{% if j.schedule %}<code>{{ j.schedule }}</code>{% if next_run %} · next {{ next_run.strftime("%Y-%m-%d %H:%M %Z") }}{% endif %}{% else %}manual only{% endif %}</dd>
+    <dt>Schedule</dt><dd>{% if j.spec %}{{ describe(j.spec) }}{% if j.schedule %} <span class="muted small">(replaces <code>{{ j.schedule }}</code> from platform.toml)</span>{% endif %}
+      {% elif j.schedule %}<code>{{ j.schedule }}</code> <span class="muted small">(platform.toml)</span>{% else %}manual only{% endif %}
+      {% if next_run and j.enabled %} · next {{ next_run.strftime("%Y-%m-%d %H:%M %Z") }}{% endif %}</dd>
     {% endif %}
     <dt>Limits</dt><dd>timeout {{ format_duration(j.timeout_seconds) }} · {{ j.memory }} memory</dd>
     {% if j.render_docs_after %}<dt>After success</dt><dd>re-render and publish the project's Quarto docs</dd>{% endif %}

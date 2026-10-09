@@ -18,8 +18,9 @@ Commands (run with -h for options):
   run NAME JOB_OR_REPORT         run a job / render a report now and wait
   secret set NAME KEY            set a secret; the value is read from stdin
   secret rm NAME KEY
-  schedule NAME REPORT ...       set a report schedule (daily/weekly/monthly)
-  unschedule NAME REPORT
+  schedule NAME JOB_OR_REPORT …  calendar schedule (daily/weekly/monthly); for a job it
+                                 replaces the cron line from platform.toml
+  unschedule NAME JOB_OR_REPORT  remove it (a job falls back to its platform.toml cron)
   grant NAME USERNAME            give a viewer access to the project
 Exit code is 0 on success, 1 on failure, 2 on usage/config errors.
 """
@@ -393,8 +394,13 @@ def cmd_status(a):
         print(f"  app: {p['app']['state']}")
     for j in p["jobs"]:
         last = j["last_run"]
-        print(f"  job {j['name']} [{j['schedule'] or 'manual'}{'' if j['enabled'] else ', paused'}] "
-              f"last: {last['status'] + ' ' + last['created_at'] if last else 'never'}")
+        if j.get("calendar_schedule"):
+            when = j["calendar_schedule"] + (f"; replaces cron {j['schedule']}" if j["schedule"] else "")
+        else:
+            when = f"cron {j['schedule']}" if j["schedule"] else "manual only"
+        print(f"  job {j['name']}: {when}{'' if j['enabled'] else ' (paused)'}"
+              + (f", next {j['next_run']}" if j.get("next_run") and j["enabled"] else "")
+              + f"; last run: {last['status'] + ' ' + last['created_at'] if last else 'never'}")
     for r in p["reports"]:
         print(f"  report {r['path']} ({r['type']}): {r['schedule'] or 'not scheduled'}"
               + (f", next {r['next_run']}" if r["next_run"] else "") + f", {r['versions']} version(s)"
@@ -442,8 +448,6 @@ WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
 def cmd_schedule(a):
     p = api("GET", f"/projects/{a.name}")
     j = find_job(p, a.report)
-    if not any(r["job_id"] == j["id"] for r in p["reports"]):
-        die(f"{a.report} is a job; job schedules are cron strings in platform.toml")
     hour, _, minute = a.at.partition(":")
     body = {"start": a.start or time.strftime("%Y-%m-%d"), "hour": int(hour), "minute": int(minute or 0)}
     if a.tz:
@@ -457,7 +461,7 @@ def cmd_schedule(a):
         body.update(frequency="weekly", weekdays=[WEEKDAYS.index(d) for d in days])
     else:
         body.update(frequency="monthly", month_day=a.monthly)
-    r = api("PUT", f"/reports/{j['id']}/schedule", body)
+    r = api("PUT", f"/jobs/{j['id']}/schedule", body)
     print(f"{j['label']}: {r['schedule']}")
     if r.get("warning"):
         print(f"warning: {r['warning']}")
@@ -467,8 +471,8 @@ def cmd_schedule(a):
 def cmd_unschedule(a):
     p = api("GET", f"/projects/{a.name}")
     j = find_job(p, a.report)
-    api("DELETE", f"/reports/{j['id']}/schedule")
-    print(f"schedule removed from {j['label']}")
+    r = api("DELETE", f"/jobs/{j['id']}/schedule")
+    print(f"schedule removed from {j['label']}; now: {r['now']}")
 
 
 def cmd_grant(a):
@@ -521,7 +525,7 @@ def main():
     c.set_defaults(func=cmd_secret)
     c = sub.add_parser("schedule")
     c.add_argument("name")
-    c.add_argument("report", help="report path from platform.toml, e.g. reports/monthly.qmd")
+    c.add_argument("report", metavar="job_or_report", help="job name or report path from platform.toml")
     freq = c.add_mutually_exclusive_group(required=True)
     freq.add_argument("--daily", action="store_true")
     freq.add_argument("--weekly", metavar="DAYS", help="e.g. mon,thu")
@@ -532,7 +536,7 @@ def main():
     c.set_defaults(func=cmd_schedule)
     c = sub.add_parser("unschedule")
     c.add_argument("name")
-    c.add_argument("report")
+    c.add_argument("report", metavar="job_or_report")
     c.set_defaults(func=cmd_unschedule)
     c = sub.add_parser("grant")
     c.add_argument("name")

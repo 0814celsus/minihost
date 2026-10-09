@@ -130,7 +130,9 @@ class Job(Base):
     project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
     name: Mapped[str] = mapped_column(String(64))
     # "command": a [[jobs]] entry from platform.toml (cron in `schedule`)
-    # "report": renders one [[docs]] entry (calendar schedule set in the UI)
+    # "report": renders one [[docs]] entry
+    # Either kind can get a calendar schedule in the UI (`schedule_spec`); for a
+    # command job it overrides the cron line from platform.toml.
     kind: Mapped[str] = mapped_column(String(16), default="command")
     doc_path: Mapped[str | None] = mapped_column(String(1024), nullable=True)
     schedule_spec: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -183,6 +185,14 @@ class Run(Base):
     finished_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
     job: Mapped[Job] = relationship(back_populates="runs")
+
+    @property
+    def label(self) -> str:
+        return self.doc_path if self.is_report else self.name
+
+    @property
+    def has_schedule(self) -> bool:
+        return bool(self.schedule_spec or (not self.is_report and self.schedule))
 
     @property
     def finished(self) -> bool:

@@ -106,11 +106,15 @@ intent), stop and explain what you found.
 
 - **App**: `$P app-check NAME` — starts the app and waits until it is healthy; on failure it prints
   the app's log. A healthy port doesn't prove the UI works, so mention anything you couldn't check.
-- **Reports**: rendered during the deploy (they failed the deploy otherwise). If the user wants
-  them refreshed regularly, schedule them:
-  `$P schedule NAME report.qmd --weekly mon,thu --at 06:00 [--start 2026-11-02] [--tz Europe/Vienna]`
-  (or `--daily`, or `--monthly 1|…|31|last`; minutes in 15-minute steps; platform timezone is
-  Europe/Vienna). `$P run NAME report.qmd` renders one now.
+- **Reports**: rendered during the deploy (they failed the deploy otherwise). `$P run NAME report.qmd`
+  renders one now.
+- **Schedules** for reports and jobs: `$P schedule NAME TARGET --weekly mon,thu --at 06:00
+  [--start 2026-11-02] [--tz Europe/Vienna]` (or `--daily`, or `--monthly 1|…|31|last`; minutes
+  in 15-minute steps; the platform timezone is Europe/Vienna). TARGET is a report path or a job
+  name. For a job this calendar schedule replaces its `schedule` cron line from platform.toml until
+  `$P unschedule NAME JOB` removes it again. Use whichever the user finds natural: a cron line in
+  platform.toml is versioned with the code; a calendar schedule is easy to read and change later
+  in the UI.
 - **Jobs**: offer to run a job once with `$P run NAME JOB`. Ask first if the job has side effects
   outside the platform (sends emails, writes to databases, calls paid APIs).
 - **Access**: `$P grant NAME USERNAME` gives a viewer access (single sign-on users exist after their

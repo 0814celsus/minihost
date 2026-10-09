@@ -29,7 +29,7 @@ ACTIVE_STATUSES = ("queued", "running")
 
 scheduler: BackgroundScheduler | None = None
 _executor: DaemonPool | None = None
-_scheduled: dict[str, str] = {}  # scheduler job id -> cron expression it was added with
+_scheduled: dict[str, str] = {}  # scheduler job id -> schedule signature it was added with
 
 
 def _pool() -> DaemonPool:
@@ -65,7 +65,9 @@ def sync_schedules() -> None:
         jobs = db.scalars(select(Job).join(Project).where(
             Job.enabled, Project.current_deployment_id.is_not(None))).all()
         for j in jobs:
-            if j.is_report and j.schedule_spec and j.doc is not None:
+            if j.is_report and j.doc is None:
+                continue  # report removed from platform.toml: its schedule waits
+            if j.schedule_spec:  # calendar schedule from the UI wins over the cron line
                 wanted[f"job-{j.id}"] = (j.id, "spec:" + j.schedule_spec)
             elif not j.is_report and j.schedule:
                 wanted[f"job-{j.id}"] = (j.id, "cron:" + j.schedule)

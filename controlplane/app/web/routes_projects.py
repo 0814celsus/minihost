@@ -366,13 +366,17 @@ def cancel_run(run_id: int):
     return _back(f"/runs/{run_id}")
 
 
-# ---- report schedules -------------------------------------------------------
+# ---- calendar schedules (reports and jobs) ----------------------------------
 
-def _report_job(db: Session, job_id: int) -> Job:
+def _schedulable_job(db: Session, job_id: int) -> Job:
     j = db.get(Job, job_id)
-    if j is None or not j.is_report:
-        raise HTTPException(404, "No such report")
+    if j is None:
+        raise HTTPException(404, "No such job or report")
     return j
+
+
+def _section(j: Job) -> str:
+    return "reports" if j.is_report else "jobs"
 
 
 def _default_spec() -> schedules.ScheduleSpec:
@@ -390,7 +394,8 @@ def _schedule_page(request: Request, j: Job, spec: schedules.ScheduleSpec, error
     return render(request, "schedule.html", status_code=status_code, j=j, p=j.project, spec=spec,
                   error=error, preview=preview, timezones=schedules.timezones(),
                   weekday_names=schedules.WEEKDAY_NAMES, minutes=schedules.MINUTES,
-                  doc_type=reports.TYPE_LABELS[reports.doc_type(j.doc_path)])
+                  doc_type=reports.TYPE_LABELS[reports.doc_type(j.doc_path)] if j.is_report else None,
+                  section=_section(j))
 
 
 def _spec_from_form(frequency, start, hour, minute, timezone, weekdays, month_day):
@@ -400,7 +405,7 @@ def _spec_from_form(frequency, start, hour, minute, timezone, weekdays, month_da
 
 @router.get("/schedules/{job_id}")
 def schedule_form(request: Request, job_id: int, db: Session = Depends(get_db, scope="function")):
-    j = _report_job(db, job_id)
+    j = _schedulable_job(db, job_id)
     return _schedule_page(request, j, j.spec or _default_spec())
 
 
@@ -409,7 +414,7 @@ def save_schedule(request: Request, job_id: int, frequency: str = Form(""), star
                   hour: str = Form(""), minute: str = Form("0"), timezone: str = Form("UTC"),
                   weekdays: list[str] = Form([]), month_day: str = Form(""),
                   db: Session = Depends(get_db, scope="function")):
-    j = _report_job(db, job_id)
+    j = _schedulable_job(db, job_id)
     try:
         spec = _spec_from_form(frequency, start, hour, minute, timezone, weekdays, month_day)
     except ValueError as e:
@@ -417,10 +422,10 @@ def save_schedule(request: Request, job_id: int, frequency: str = Form(""), star
         return _schedule_page(request, j, j.spec or draft, error=str(e), status_code=400)
     j.schedule_spec = spec.to_json()
     j.enabled = True
-    name = j.project.name
+    name, section = j.project.name, _section(j)
     db.commit()
     jobs.sync_schedules()
-    return _back(f"/projects/{name}#reports")
+    return _back(f"/projects/{name}#{section}")
 
 
 @router.post("/schedules/{job_id}/preview")
@@ -428,7 +433,7 @@ def preview_schedule(request: Request, job_id: int, frequency: str = Form(""), s
                      hour: str = Form(""), minute: str = Form("0"), timezone: str = Form("UTC"),
                      weekdays: list[str] = Form([]), month_day: str = Form(""),
                      db: Session = Depends(get_db, scope="function")):
-    _report_job(db, job_id)
+    _schedulable_job(db, job_id)
     try:
         spec = _spec_from_form(frequency, start, hour, minute, timezone, weekdays, month_day)
     except ValueError as e:
@@ -440,11 +445,11 @@ def preview_schedule(request: Request, job_id: int, frequency: str = Form(""), s
 
 @router.post("/schedules/{job_id}/delete")
 def delete_schedule(job_id: int, db: Session = Depends(get_db, scope="function")):
-    j = _report_job(db, job_id)
-    name = j.project.name
-    j.schedule_spec = None
-    if j.doc is None:  # report already gone from platform.toml
+    j = _schedulable_job(db, job_id)
+    name, section = j.project.name, _section(j)
+    j.schedule_spec = None  # a job falls back to its cron line from platform.toml, if any
+    if j.is_report and j.doc is None:  # report already gone from platform.toml
         db.delete(j)
     db.commit()
     jobs.sync_schedules()
-    return _back(f"/projects/{name}#reports")
+    return _back(f"/projects/{name}#{section}")

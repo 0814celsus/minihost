@@ -72,13 +72,16 @@
     {% for row in job_rows %}{% set j = row.job %}
     <tr>
       <td><a href="/jobs/{{ j.id }}"><strong>{{ j.name }}</strong></a><br><code class="small">{{ j.command | join(" ") }}</code></td>
-      <td>{% if j.schedule %}<code>{{ j.schedule }}</code>{% else %}<span class="muted">manual only</span>{% endif %}
-        {% if j.schedule and not j.enabled %}<br>{{ m.badge("disabled") }}{% endif %}</td>
+      <td class="small">{% if j.spec %}{{ describe(j.spec) }}{% if j.schedule %}<br><span class="muted">replaces <code>{{ j.schedule }}</code> from platform.toml</span>{% endif %}
+          {% elif j.schedule %}<code>{{ j.schedule }}</code> <span class="muted">(platform.toml)</span>
+          {% else %}<span class="muted">manual only</span>{% endif %}
+        {% if j.has_schedule and not j.enabled %}<br>{{ m.badge("disabled") }}{% endif %}</td>
       <td class="small">{% if row.next %}{{ row.next.strftime("%Y-%m-%d %H:%M %Z") }}{% else %}–{% endif %}</td>
       <td>{% if row.last %}<a href="/runs/{{ row.last.id }}">{{ m.badge(row.last.status) }}</a><br><span class="small muted">{{ row.last.created_at | ago }}</span>{% else %}<span class="muted">never</span>{% endif %}</td>
       <td class="row" style="justify-content:flex-end">
         {{ m.post_button("/jobs/%d/run" % j.id, "Run now") }}
-        {% if j.schedule %}{{ m.post_button("/jobs/%d/toggle" % j.id, "Pause" if j.enabled else "Resume") }}{% endif %}
+        <a class="button" href="/schedules/{{ j.id }}">{{ "Edit schedule" if j.spec else "Schedule…" }}</a>
+        {% if j.has_schedule %}{{ m.post_button("/jobs/%d/toggle" % j.id, "Pause" if j.enabled else "Resume") }}{% endif %}
       </td>
     </tr>
     {% endfor %}

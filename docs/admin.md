@@ -69,7 +69,7 @@ A render starts from the live release, re-renders only the requested reports, ca
 
 Every render saves a version into the report's history.
 
-Schedules are stored in the database, not in `platform.toml`, so they survive redeploys. If a report is removed from `platform.toml`, its schedule pauses and the report is flagged on the project page. Remove the schedule there, or add the report back. Scheduled renders appear as runs with logs, like jobs. Failures are e-mailed if SMTP is configured. A render that is still running when the control plane restarts is marked failed. Run it again with "Render now".
+Schedules set in the UI, for reports and for jobs, are stored in the database, not in `platform.toml`, so they survive redeploys. A job's UI schedule replaces the `schedule` cron line from `platform.toml` until it is removed. If the job itself is removed from `platform.toml`, its UI schedule goes with it, and the deployment log says so. If a report is removed from `platform.toml`, its schedule pauses and the report is flagged on the project page. Remove the schedule there, or add the report back. Scheduled renders appear as runs with logs, like jobs. Failures are e-mailed if SMTP is configured. A render that is still running when the control plane restarts is marked failed. Run it again with "Render now".
 
 ### Apps
 These steps cover the full lifecycle of an app:

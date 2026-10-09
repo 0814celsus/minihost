@@ -37,9 +37,11 @@ Rules the validator enforces: unknown keys are errors; paths are relative to the
 without `..`; job names are unique; two reports may not map to the same folder (`a.qmd` and
 `a.Rmd` collide); at least one of `[app]`, `[[docs]]`, `[[jobs]]` must exist.
 
-Report schedules are **not** in platform.toml: they are calendar schedules set with
-`$P schedule` (or in the UI) and survive redeploys. Job schedules are cron strings in
-platform.toml.
+Schedules come in two forms. A job's `schedule` is a cron string in platform.toml (versioned
+with the code). Any job or report can also get a calendar schedule with `$P schedule` (or in
+the UI): daily / weekly on chosen days / monthly, stored on the platform and kept across
+redeploys. For a job, the calendar schedule replaces the cron line until it is removed. Reports
+can only be scheduled that way.
 
 ## What every container gets
 

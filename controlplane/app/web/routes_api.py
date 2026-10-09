@@ -19,8 +19,9 @@
     PUT    /api/v1/projects/{name}/secrets/{key}     {value}
     DELETE /api/v1/projects/{name}/secrets/{key}
     PUT    /api/v1/projects/{name}/access/{username}  grant a viewer
-    PUT    /api/v1/reports/{job_id}/schedule         {frequency, start, hour, minute?, timezone?, weekdays?, month_day?}
-    DELETE /api/v1/reports/{job_id}/schedule
+    PUT    /api/v1/jobs/{job_id}/schedule            {frequency, start, hour, minute?, timezone?, weekdays?, month_day?}
+    DELETE /api/v1/jobs/{job_id}/schedule            a job falls back to its platform.toml cron
+           (/api/v1/reports/{job_id}/schedule is the same; job ids of reports are listed per project)
 """
 
 import secrets as pysecrets
@@ -98,7 +99,10 @@ def _project(request: Request, db: Session, p: Project, full: bool = True) -> di
     out.update({
         "manifest": m or None,
         "app": {"state": app_state} if m.get("app") else None,
-        "jobs": [{"id": j.id, "name": j.name, "schedule": j.schedule, "enabled": j.enabled,
+        "jobs": [{"id": j.id, "name": j.name, "schedule": j.schedule,
+                  "calendar_schedule": schedules.describe(j.spec) if j.spec else None,
+                  "schedule_source": "ui" if j.spec else ("platform.toml" if j.schedule else None),
+                  "enabled": j.enabled,
                   "next_run": _ts_aware(jobs.next_run_time(j.id)),
                   "last_run": _run(request, j.runs[0]) if j.runs else None}
                  for j in p.jobs if not j.is_report],
@@ -325,11 +329,12 @@ def grant(name: str, username: str, db: Session = DB):
     return {"ok": True}
 
 
+@router.put("/jobs/{job_id}/schedule", dependencies=[Depends(api_admin)])
 @router.put("/reports/{job_id}/schedule", dependencies=[Depends(api_admin)])
 def set_schedule(job_id: int, body: dict = Body(...), db: Session = DB):
     j = db.get(Job, job_id)
-    if j is None or not j.is_report:
-        raise HTTPException(404, "No such report")
+    if j is None:
+        raise HTTPException(404, "No such job or report")
     form = {k: (v if isinstance(v, list) else str(v)) for k, v in body.items()}
     form.setdefault("timezone", get_settings().timezone)
     try:
@@ -344,12 +349,14 @@ def set_schedule(job_id: int, body: dict = Body(...), db: Session = DB):
             "next_runs": [r.isoformat() for r in schedules.next_runs(spec)]}
 
 
+@router.delete("/jobs/{job_id}/schedule", dependencies=[Depends(api_admin)])
 @router.delete("/reports/{job_id}/schedule", dependencies=[Depends(api_admin)])
 def delete_schedule(job_id: int, db: Session = DB):
     j = db.get(Job, job_id)
-    if j is None or not j.is_report:
-        raise HTTPException(404, "No such report")
+    if j is None:
+        raise HTTPException(404, "No such job or report")
     j.schedule_spec = None
+    fallback = None if j.is_report else j.schedule
     db.commit()
     jobs.sync_schedules()
-    return {"ok": True}
+    return {"ok": True, "now": f"platform.toml cron {fallback}" if fallback else "not scheduled"}

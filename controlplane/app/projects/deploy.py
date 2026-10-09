@@ -200,6 +200,9 @@ def activate(dep_id: int, release_dir=None) -> None:
             j.memory = spec["memory"]
             j.render_docs_after = spec["render_docs_after"]
         for j in existing.values():
+            if j.schedule_spec:
+                logs.append(log_path, f"[platform] job {j.name} was removed from platform.toml; "
+                                      "its schedule from the UI is dropped too")
             db.delete(j)
         _sync_report_jobs(db, p, docs)
         has_app = m["app"] is not None

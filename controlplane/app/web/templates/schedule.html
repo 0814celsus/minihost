@@ -1,10 +1,16 @@
 {% extends "base.html" %}
 {% import "_macros.html" as m with context %}
-{% block title %}Schedule {{ j.doc_path }} · {{ p.name }}{% endblock %}
+{% block title %}Schedule {{ j.label }} · {{ p.name }}{% endblock %}
 {% block content %}
-<p class="small"><a href="/projects/{{ p.name }}#reports">← {{ p.name }}</a></p>
+<p class="small"><a href="/projects/{{ p.name }}#{{ section }}">← {{ p.name }}</a></p>
+{% if j.is_report %}
 <h1>Schedule a report</h1>
 <p class="sub"><code>{{ j.doc_path }}</code> · {{ doc_type }}. Each run renders the report with fresh data and publishes it; earlier versions stay in its history.</p>
+{% else %}
+<h1>Schedule a job</h1>
+<p class="sub"><strong>{{ j.name }}</strong> runs <code>{{ j.command | join(" ") }}</code> (timeout {{ format_duration(j.timeout_seconds) }}).
+{% if j.schedule %}platform.toml schedules it with <code>{{ j.schedule }}</code>; a schedule saved here replaces that until you remove it.{% else %}It has no schedule in platform.toml, so it only runs when started by hand.{% endif %}</p>
+{% endif %}
 {% if error %}<p class="error">{{ error }}</p>{% endif %}
 <div class="two">
   <div class="card">
@@ -56,12 +62,14 @@
 
       <p class="row" style="margin-top: 20px">
         <button class="primary" type="submit">Save schedule</button>
-        <a class="button" href="/projects/{{ p.name }}#reports">Cancel</a>
+        <a class="button" href="/projects/{{ p.name }}#{{ section }}">Cancel</a>
       </p>
     </form>
     {% if j.schedule_spec %}
-    <form method="post" action="/schedules/{{ j.id }}/delete" onsubmit="return confirm('Remove this schedule? The report stays published.')">
-      {{ m.csrf_field() }}<button class="danger" type="submit">Remove schedule</button>
+    {% set fallback = (not j.is_report) and j.schedule %}
+    <form method="post" action="/schedules/{{ j.id }}/delete"
+          onsubmit="return confirm('{{ 'Go back to the platform.toml schedule (' ~ j.schedule ~ ')?' if fallback else ('Remove this schedule? The report stays published.' if j.is_report else 'Remove this schedule? The job will only run when started by hand.') }}')">
+      {{ m.csrf_field() }}<button class="danger" type="submit">{{ "Use the platform.toml schedule" if fallback else "Remove schedule" }}</button>
     </form>
     {% endif %}
   </div>

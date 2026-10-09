@@ -17,6 +17,8 @@ class User(Base):
     # None for users that log in through the OIDC provider
     password_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)
     is_admin: Mapped[bool] = mapped_column(Boolean, default=False)
+    # may create projects and deploy the ones they own or co-own
+    is_publisher: Mapped[bool] = mapped_column(Boolean, default=False)
     auth_source: Mapped[str] = mapped_column(String(16), default="local")  # local | oidc
     external_id: Mapped[str | None] = mapped_column(String(255), unique=True, nullable=True)  # OIDC "sub"
     email: Mapped[str | None] = mapped_column(String(255), nullable=True)
@@ -48,7 +50,12 @@ class Project(Base):
     last_polled_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     current_deployment_id: Mapped[int | None] = mapped_column(
         ForeignKey("deployments.id", use_alter=True, ondelete="SET NULL"), nullable=True)
+    owner_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+    owner: Mapped["User | None"] = relationship(foreign_keys=[owner_id])
+    invites: Mapped[list["ProjectInvite"]] = relationship(
+        back_populates="project", cascade="all, delete-orphan", order_by="ProjectInvite.username")
 
     current_deployment: Mapped["Deployment | None"] = relationship(
         foreign_keys=[current_deployment_id], post_update=True)
@@ -70,13 +77,32 @@ class Project(Base):
 
 
 class ProjectAccess(Base):
+    """A project shared with a user, as "viewer" or "coowner"."""
     __tablename__ = "project_access"
 
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
     project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), primary_key=True)
+    role: Mapped[str] = mapped_column(String(16), default="viewer")
 
     user: Mapped[User] = relationship()
     project: Mapped[Project] = relationship(back_populates="grants")
+
+
+class ProjectInvite(Base):
+    """Sharing with someone who hasn't logged in yet; becomes a ProjectAccess at their
+    first login (matched on username or e-mail, case-insensitive)."""
+    __tablename__ = "project_invites"
+    __table_args__ = (UniqueConstraint("project_id", "username"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    username: Mapped[str] = mapped_column(String(255))  # lower-case username or e-mail
+    role: Mapped[str] = mapped_column(String(16), default="viewer")
+    invited_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+    project: Mapped[Project] = relationship(back_populates="invites")
+    invited_by: Mapped["User | None"] = relationship()
 
 
 class Deployment(Base):
@@ -157,6 +183,14 @@ class Job(Base):
         return self.kind == "report"
 
     @property
+    def label(self) -> str:
+        return self.doc_path if self.is_report else self.name
+
+    @property
+    def has_schedule(self) -> bool:
+        return bool(self.schedule_spec or (not self.is_report and self.schedule))
+
+    @property
     def spec(self):
         from app.schedules import ScheduleSpec
         return ScheduleSpec.from_json(self.schedule_spec) if self.schedule_spec else None
@@ -185,14 +219,6 @@ class Run(Base):
     finished_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
     job: Mapped[Job] = relationship(back_populates="runs")
-
-    @property
-    def label(self) -> str:
-        return self.doc_path if self.is_report else self.name
-
-    @property
-    def has_schedule(self) -> bool:
-        return bool(self.schedule_spec or (not self.is_report and self.schedule))
 
     @property
     def finished(self) -> bool:

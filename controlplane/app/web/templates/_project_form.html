@@ -18,11 +18,14 @@
   <label class="check"><input type="checkbox" name="clear_credentials" value="true"> Remove stored credentials</label>
   {% endif %}
 </details>
+{% if show_visibility is not defined or show_visibility %}
 <label for="visibility">Who can see it</label>
 <select id="visibility" name="visibility">
-  <option value="restricted" {% if f.visibility != "all_users" %}selected{% endif %}>Admins and users I grant access</option>
+  <option value="restricted" {% if f.visibility != "all_users" %}selected{% endif %}>Only people I share it with (and admins)</option>
   <option value="all_users" {% if f.visibility == "all_users" %}selected{% endif %}>Every logged-in user</option>
 </select>
+<div class="help">You can share it with people after creating it.</div>
+{% endif %}
 <label for="poll_interval">Check for new commits every … minutes</label>
 <input type="number" id="poll_interval" name="poll_interval" min="1" value="{{ f.poll_interval_minutes or f.poll_interval or '' }}" placeholder="off">
 <div class="help">Optional. Deploys automatically when the branch moves. Use this when your Git host can't reach this server with a webhook.</div>

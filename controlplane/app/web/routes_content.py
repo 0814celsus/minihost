@@ -10,8 +10,8 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.auth.access import can_view, visible_projects
-from app.auth.sessions import LoginRequired, current_user, require_admin, require_user, verify_csrf
+from app.auth.access import can_create, can_manage, can_view, visible_projects
+from app.auth.sessions import LoginRequired, current_user, require_user, verify_csrf
 from app.db import get_db
 from app.models import Project, User
 from app.projects import deploy
@@ -39,9 +39,11 @@ def portal(request: Request, user: User = Depends(require_user), db: Session = D
             "has_app": bool(m.get("app")),
             "app_state": p.app.state if p.app else None,
             "has_docs": reports.current_release(p.name) is not None,
-            "jobs": len(p.jobs),
+            "jobs": len([j for j in p.jobs if not j.is_report]),
+            "manage": can_manage(db, user, p),
+            "owner": p.owner.username if p.owner else None,
         })
-    return render(request, "portal.html", cards=cards)
+    return render(request, "portal.html", cards=cards, can_create=can_create(user))
 
 
 @router.get("/reports/{name}")
@@ -50,8 +52,9 @@ def reports_page(request: Request, name: str, user: User = Depends(require_user)
     """Viewer page: every report of a project, its schedule and previous versions."""
     from app.web.routes_projects import report_row
     p = _project_for_viewer(db, user, name)
-    rows = [report_row(p, j) for j in p.jobs if j.is_report and not (j.doc is None and not user.is_admin)]
-    return render(request, "reports.html", p=p, rows=rows)
+    manage = can_manage(db, user, p)
+    rows = [report_row(p, j) for j in p.jobs if j.is_report and not (j.doc is None and not manage)]
+    return render(request, "reports.html", p=p, rows=rows, manage=manage)
 
 
 @router.get("/apps/{name}")
@@ -77,17 +80,17 @@ def activator(request: Request, name: str, path: str, user: User | None = Depend
         return render(request, "message.html", status_code=404, title="No app here",
                       message=f"{name} does not have a deployed app.")
     return render(request, "wake.html", status_code=503, project=p, state=state,
-                  error=error if user.is_admin else None)
+                  error=error if can_manage(db, user, p) else None, manage=can_manage(db, user, p))
 
 
 @router.get("/api/apps/{name}/status")
 def app_status(name: str, user: User = Depends(require_user), db: Session = Depends(get_db, scope="function")):
-    _project_for_viewer(db, user, name)
+    p = _project_for_viewer(db, user, name)
     try:
         state, error = apps.status(name)
     except apps.AppNotAvailable:
         raise HTTPException(404, "No app") from None
-    return {"state": state, "error": error if user.is_admin else None}
+    return {"state": state, "error": error if can_manage(db, user, p) else None}
 
 
 @router.post("/api/apps/{name}/start", dependencies=[Depends(verify_csrf)])
@@ -100,8 +103,12 @@ def app_start(name: str, user: User = Depends(require_user), db: Session = Depen
 
 
 @router.post("/api/apps/{name}/stop", dependencies=[Depends(verify_csrf)])
-def app_stop(name: str, user: User = Depends(require_admin)):
-    apps.stop(name, "stopped by admin")
+def app_stop(name: str, user: User = Depends(require_user), db: Session = Depends(get_db, scope="function")):
+    p = _project_for_viewer(db, user, name)
+    if not can_manage(db, user, p):
+        raise HTTPException(403, "Only the project's owners and admins can stop the app")
+    db.rollback()
+    apps.stop(name, f"stopped by {user.username}")
     return {"state": "stopped"}
 
 

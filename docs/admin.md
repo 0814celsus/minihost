@@ -83,9 +83,30 @@ A browser tab left open past the timeout shows Shiny's "disconnected" message, a
 
 ## Users and access
 
-People log in with single sign-on (see the next section) or with a local account. There are two roles:
-- **Admins** see and manage everything.
-- **Viewers** see a project if its visibility is "every logged-in user" or if they're granted access on the project page. Viewers can open apps and docs only. They can't see jobs, logs or settings.
+People log in with single sign-on (see the next section) or with a local account.
+
+**Global roles:**
+- **Admin**: manages everything, including users. Set by the Keycloak role `platform-admin`, or on the Users page for local accounts.
+- **Publisher**: may create projects and deploy the ones they own or co-own. Set by the Keycloak role `platform-publisher`, or on the Users page for local accounts.
+- **Everyone else**: sees what is shared with them.
+
+**Per project:** whoever creates a project is its **owner**. Owners and co-owners share it on the project page under **Sharing**. When a project is shared, the person gets one of two roles:
+
+| | Viewer | Co-owner | Owner |
+|---|---|---|---|
+| Open the app and reports | ✓ | ✓ | ✓ |
+| Manage page: run jobs, render reports, schedules, secrets, start/stop the app, logs | | ✓ | ✓ |
+| Share, change roles, choose "only these people" vs "every logged-in user" | | ✓ | ✓ |
+| Deploy, roll back, change the git source (needs the publisher role as well) | | ✓ | ✓ |
+| Delete the project (needs the publisher role as well) | | | ✓ |
+
+How the sharing box works:
+- **Finding people:** it searches the Keycloak realm as you type (see step 4 under "Single sign-on") and local accounts.
+- **People who haven't logged in yet:** sharing with them creates an **invite**, which turns into access at their first login. Invites are matched on the username or e-mail address, ignoring case.
+- **Admins:** can change a project's owner. The previous owner stays on as co-owner.
+- **Older projects:** projects created before ownership existed have no owner, and admins manage them.
+
+Every project page says what *you* are on that project ("you are the owner").
 
 Manage users in the UI under **Users**. From the CLI:
 
@@ -97,7 +118,7 @@ docker compose exec controlplane python -m app.cli set-password alice
 
 Changing a password logs out that user's other sessions.
 
-**API tokens** (Account page, admins only, 30/90/365 days or no expiry) carry the admin rights of the user who created them. Only a hash is stored. Revoke tokens you no longer use; the list shows when each was last used. For SSO admins, the admin flag is the one from their last login. From the CLI: `docker compose exec controlplane python -m app.cli create-token <admin> <name> --days 90`.
+**API tokens** (Account page, for admins and publishers, 30/90/365 days or no expiry) act with the rights of the user who created them. A publisher's token only reaches that publisher's own and co-owned projects. Only a hash is stored. Revoke tokens you no longer use; the list shows when each was last used. For SSO users, admin and publisher roles are the ones from their last login. From the CLI: `docker compose exec controlplane python -m app.cli create-token <user> <name> --days 90`.
 
 ## Single sign-on (Keycloak)
 
@@ -129,7 +150,9 @@ Create a realm role `platform-admin`, and assign it to your admins (directly or 
 
 Keycloak's default `roles` client scope already puts roles into the access token, which is where miniHost reads them. Admin status is updated at every login, so removing the role demotes the user the next time they log in.
 
-### 3. Configure miniHost
+### 3. Configure miniHost (and optionally publishers)
+
+Create a realm role `platform-publisher` too, for people who should deploy their own projects.
 
 Add to `.env`, then run `docker compose up -d`:
 
@@ -147,6 +170,14 @@ Check the setup with a real account:
 ```sh
 scripts/oidc_smoke.py --base http://<minihost-host> --user <keycloak user> --password '...' --admin
 ```
+
+### 4. Optional: realm search when sharing
+
+To search all realm users in the sharing box (not just people who have already logged in), give the client's service account read access to users:
+1. Open **Clients → platform → Service account roles → Assign role**.
+2. Filter by clients and pick **realm-management / view-users**. "Service accounts roles" must be on in the client's settings.
+
+Without it, owners type the exact username or e-mail, and the project page says so.
 
 ### How it behaves
 
@@ -175,6 +206,7 @@ scripts/oidc_smoke.py --base http://<minihost-host> --user <keycloak user> --pas
 | `PLATFORM_HTTPS_PORT` | `443` | port Traefik serves HTTPS on (8443 here, behind nginx) |
 | `PLATFORM_HTTPS_BIND` | `0.0.0.0` | `127.0.0.1` when a reverse proxy on this host forwards to Traefik |
 | `PLATFORM_PUBLIC_HTTPS_PORT` | `443` | port plain-HTTP requests are redirected to |
+| `PLATFORM_OIDC_PUBLISHER_ROLE` | `platform-publisher` | Keycloak role or group that makes a user a publisher |
 | `PLATFORM_OIDC_ISSUER`, `_CLIENT_ID`, `_CLIENT_SECRET` | –, `platform`, – | single sign-on; off while the issuer is unset |
 | `PLATFORM_OIDC_ADMIN_ROLE` | `platform-admin` | Keycloak role or group that makes a user an admin |
 | `PLATFORM_OIDC_SESSION_HOURS` | `12` | how long a single sign-on session lasts before Keycloak is asked again |
@@ -214,6 +246,7 @@ Traefik serves HTTPS with the certificate in `certs/server.crt` and `certs/serve
 ## Security notes
 
 - **HTTPS with a local CA.** Traffic is encrypted, but browsers only trust it after the CA is imported. Meant for a VPN or internal network.
+- **Publishers run their own code.** A publisher's code runs in containers on this host. Containers are unprivileged and have no Docker socket, but they can reach the network. Give the publisher role only to people you would trust with a server account.
 - **The control plane is root on the host**, because it has the Docker socket. Protect the admin accounts accordingly.
 - **Project code is trusted code.** Apps and docs are served from the same origin as the control plane, so JavaScript in a deployed app runs with the visiting user's session. Only deploy code you trust. Viewers can't deploy.
 - Project containers run as an unprivileged user (uid 10001) with memory and CPU limits. They can reach the network, including other containers on the `platform` network.

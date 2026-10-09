@@ -51,8 +51,8 @@ def create_api_token(args) -> None:
     from app.auth.tokens import create_token
     with session_scope() as db:
         u = db.scalar(select(User).where(User.username == args.username))
-        if u is None or not u.is_admin:
-            sys.exit(f"No admin user {args.username}.")
+        if u is None or not (u.is_admin or u.is_publisher):
+            sys.exit(f"No admin or publisher called {args.username}.")
         plain, _ = create_token(db, u, args.name, args.days or None)
     print(plain)
 

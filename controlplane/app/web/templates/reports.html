@@ -2,7 +2,7 @@
 {% import "_macros.html" as m with context %}
 {% block title %}Reports · {{ p.name }}{% endblock %}
 {% block content %}
-<p class="small"><a href="/">← Projects</a>{% if user.is_admin %} · <a href="/projects/{{ p.name }}#reports">Manage</a>{% endif %}</p>
+<p class="small"><a href="/">← Projects</a>{% if manage %} · <a href="/projects/{{ p.name }}#reports">Manage</a>{% endif %}</p>
 <h1>{{ p.name }} reports</h1>
 <p class="sub">{{ p.description or "Latest versions and history" }}</p>
 {% if not rows %}<div class="card"><p class="muted">This project has no reports yet.</p></div>{% endif %}

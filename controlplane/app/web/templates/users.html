@@ -4,7 +4,8 @@
 {% block content %}
 <h1>Users</h1>
 <p class="sub">Admins manage everything. Viewers see projects shared with all users, plus the ones they're granted on the project page.
-{% if oidc_enabled %}Single sign-on users appear here after their first login; Keycloak decides whether they're admins (role or group <code>{{ oidc_admin_role }}</code>).{% endif %}</p>
+Publishers can create projects and deploy the ones they own.
+{% if oidc_enabled %}Single sign-on users appear here after their first login; Keycloak decides whether they're admins (role or group <code>{{ oidc_admin_role }}</code>) or publishers (<code>{{ oidc_publisher_role }}</code>).{% endif %}</p>
 {% if error %}<p class="error">{{ error }}</p>{% endif %}
 <div class="card">
   <table>
@@ -13,9 +14,12 @@
     <tr>
       <td><strong>{{ u.username }}</strong>{% if u.id == user.id %} <span class="muted small">(you)</span>{% endif %}
         {% if u.email %}<br><span class="small muted">{{ u.email }}</span>{% endif %}</td>
-      <td>{{ "admin" if u.is_admin else "viewer" }}
+      <td>{{ "admin" if u.is_admin else ("publisher" if u.is_publisher else "viewer") }}
         {% if u.is_external %}<br><span class="small muted">set in Keycloak</span>
-        {% elif u.id != user.id %}<br>{{ m.post_button("/users/%d/admin" % u.id, "make viewer" if u.is_admin else "make admin", "link") }}{% endif %}</td>
+        {% else %}
+          {% if u.id != user.id %}<br>{{ m.post_button("/users/%d/admin" % u.id, "remove admin" if u.is_admin else "make admin", "link") }}{% endif %}
+          {% if not u.is_admin %}<br>{{ m.post_button("/users/%d/publisher" % u.id, "remove publisher" if u.is_publisher else "make publisher", "link") }}{% endif %}
+        {% endif %}</td>
       <td class="small">{% if u.is_admin %}all projects{% else %}{{ grants.get(u.id, []) | join(", ") or "shared projects only" }}{% endif %}</td>
       <td>
         {% if u.is_external %}
@@ -44,6 +48,7 @@
     <label for="password">Initial password</label>
     <input type="password" id="password" name="password" required minlength="8" autocomplete="new-password">
     <div class="help">Share it with them; they can change it under their account.</div>
+    <label class="check"><input type="checkbox" name="is_publisher" value="true"> Publisher (may create and deploy own projects)</label>
     <label class="check"><input type="checkbox" name="is_admin" value="true"> Admin</label>
     <p><button class="primary" type="submit">Add user</button></p>
   </form>

@@ -4,11 +4,11 @@
 <div class="wake card">
   {% if state == "failed" %}
     <h1>{{ project.name }} couldn't start</h1>
-    <p class="muted">The app stopped with an error.{% if not user.is_admin %} If this keeps happening, tell the project's admin.{% endif %}</p>
+    <p class="muted">The app stopped with an error.{% if not manage %} If this keeps happening, tell the project's owner.{% endif %}</p>
     {% if error %}<pre class="log" style="text-align:left; max-height: 40vh">{{ error }}</pre>{% endif %}
     <p class="row" style="justify-content:center">
       <button class="primary" id="retry">Try again</button>
-      {% if user.is_admin %}<a class="button" href="/projects/{{ project.name }}/app/logs">Full logs</a>{% endif %}
+      {% if manage %}<a class="button" href="/projects/{{ project.name }}/app/logs">Full logs</a>{% endif %}
     </p>
   {% else %}
     <div class="spinner"></div>

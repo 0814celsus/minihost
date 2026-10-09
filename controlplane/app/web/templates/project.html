@@ -9,7 +9,7 @@
     <p class="sub">{{ p.description or p.git_url }}</p>
   </div>
   <span class="spacer"></span>
-  {{ m.post_button("/projects/%s/deploy" % p.name, "Deploying…" if deploying else "Deploy latest", "primary") }}
+  {% if can_deploy %}{{ m.post_button("/projects/%s/deploy" % p.name, "Deploying…" if deploying else "Deploy latest", "primary") }}{% endif %}
 </div>
 
 <div class="card">
@@ -102,59 +102,108 @@
       <td class="small">{{ d.trigger }}</td>
       <td class="small">{{ d.created_at | ago }}</td>
       <td class="small">{{ duration(d.created_at, d.finished_at) }}</td>
-      <td>{% if d.status == "success" and (not cur or d.id != cur.id) %}{{ m.post_button("/deployments/%d/activate" % d.id, "Roll back to this", "link", "Make deployment #%d live again?" % d.id) }}{% endif %}</td>
+      <td>{% if can_deploy and d.status == "success" and (not cur or d.id != cur.id) %}{{ m.post_button("/deployments/%d/activate" % d.id, "Roll back to this", "link", "Make deployment #%d live again?" % d.id) }}{% endif %}</td>
     </tr>
     {% endfor %}
   </table>
   {% endif %}
 </div>
 
-<div class="two">
-  <div class="card" id="secrets">
-    <h2>Secrets</h2>
-    <p class="muted small">Passed to the app, jobs and renders as environment variables. Values are stored encrypted and never shown again. Redeploy or restart the app to apply changes to a running app.</p>
-    {% if p.secrets %}
-    <table>
-      {% for s in p.secrets %}
-      <tr><td><code>{{ s.key }}</code></td><td style="text-align:right">{{ m.post_button("/projects/%s/secrets/%s/delete" % (p.name, s.key), "Remove", "link", "Remove secret " ~ s.key ~ "?") }}</td></tr>
-      {% endfor %}
-    </table>
-    {% endif %}
-    <form method="post" action="/projects/{{ p.name }}/secrets">
-      {{ m.csrf_field() }}
-      <div class="row" style="margin-top: 10px">
-        <input type="text" name="key" placeholder="DATABASE_URL" required style="flex:1" autocomplete="off">
-        <input type="password" name="value" placeholder="value" required style="flex:1" autocomplete="off">
-        <button type="submit">Save</button>
-      </div>
-    </form>
+<div class="card" id="sharing">
+  <div class="row">
+    <h2 style="margin:0">Sharing</h2>
+    <span class="spacer"></span>
+    <span class="small muted">you are {{ {"admin": "an admin", "owner": "the owner", "coowner": "a co-owner"}[role] }}</span>
   </div>
+  {% if share_error %}<p class="error">{{ share_error }}</p>{% endif %}
+  {% if shared %}{% set who, how = shared.split(":", 1) if ":" in shared else (shared, "granted") %}
+    <p class="notice">{% if how == "invited" %}{{ who }} hasn't logged in yet. They get access at their first login.{% else %}Shared with {{ who }}.{% endif %}</p>
+  {% endif %}
 
-  <div class="card" id="access">
-    <h2>Access</h2>
-    {% if p.visibility == "all_users" %}
-      <p>Every logged-in user can see this project. Change it in Settings below.</p>
-    {% else %}
-      <p class="muted small">Admins see everything. These viewers can also see this project:</p>
-      {% if p.grants %}
-      <table>
-        {% for g in p.grants %}
-        <tr><td>{{ g.user.username }}</td><td style="text-align:right">{{ m.post_button("/projects/%s/access/%d/delete" % (p.name, g.user_id), "Revoke", "link") }}</td></tr>
-        {% endfor %}
-      </table>
-      {% else %}<p class="muted">No one yet.</p>{% endif %}
-      {% set grantable = users | rejectattr("id", "in", granted) | list %}
-      {% if grantable %}
-      <form class="row" method="post" action="/projects/{{ p.name }}/access" style="margin-top: 10px">
-        {{ m.csrf_field() }}
-        <select name="user_id" style="flex:1">{% for u in grantable %}<option value="{{ u.id }}">{{ u.username }}</option>{% endfor %}</select>
-        <button type="submit">Grant</button>
-      </form>
-      {% elif not users %}<p class="muted small"><a href="/users">Add a viewer account</a> first.</p>{% endif %}
-    {% endif %}
-  </div>
+  <form class="row" method="post" action="/projects/{{ p.name }}/visibility" style="margin: 10px 0">
+    {{ m.csrf_field() }}
+    <label for="visibility" style="margin:0">Who can open it</label>
+    <select id="visibility" name="visibility" style="width:auto" onchange="this.form.submit()">
+      <option value="restricted" {% if p.visibility != "all_users" %}selected{% endif %}>Only the people below (and admins)</option>
+      <option value="all_users" {% if p.visibility == "all_users" %}selected{% endif %}>Every logged-in user</option>
+    </select>
+    <noscript><button type="submit">Save</button></noscript>
+  </form>
+
+  <table>
+    <tr><th>Person</th><th>Role</th><th></th></tr>
+    {% if not p.owner %}<tr><td colspan="3" class="small muted">No owner: admins manage this project.</td></tr>{% endif %}
+    {% for mbr in members %}
+    <tr>
+      <td><strong>{{ mbr.username }}</strong>{% if mbr.email and mbr.email != mbr.username %} <span class="small muted">{{ mbr.email }}</span>{% endif %}
+        {% if mbr.pending %}<br><span class="small muted">invited, gets access at first login</span>{% endif %}</td>
+      <td>{% if mbr.role == "owner" %}Owner{% else %}
+        <form class="inline" method="post" action="/projects/{{ p.name }}/share">
+          {{ m.csrf_field() }}<input type="hidden" name="who" value="{{ mbr.username }}">
+          <select name="role" style="width:auto" onchange="this.form.submit()">
+            <option value="viewer" {% if mbr.role == "viewer" %}selected{% endif %}>Viewer</option>
+            <option value="coowner" {% if mbr.role == "coowner" %}selected{% endif %}>Co-owner</option>
+          </select>
+        </form>{% endif %}</td>
+      <td style="text-align:right">{% if mbr.role != "owner" %}
+        <form class="inline" method="post" action="/projects/{{ p.name }}/share/remove">
+          {{ m.csrf_field() }}<input type="hidden" name="who" value="{{ mbr.username }}">
+          <button class="link" type="submit">Remove</button>
+        </form>{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </table>
+
+  <form class="row" method="post" action="/projects/{{ p.name }}/share" style="margin-top: 12px">
+    {{ m.csrf_field() }}
+    <input type="text" name="who" list="people" placeholder="Search name, username or e-mail" required
+           autocomplete="off" style="flex: 2; min-width: 220px"
+           hx-get="/projects/{{ p.name }}/share/search" hx-trigger="input changed delay:250ms"
+           hx-target="#people" hx-swap="outerHTML" hx-vals='js:{q: event.target.value}'>
+    <datalist id="people"></datalist>
+    <select name="role" style="width:auto">
+      <option value="viewer">Viewer</option>
+      <option value="coowner">Co-owner</option>
+    </select>
+    <button class="primary" type="submit">Share</button>
+  </form>
+  <p class="help">Viewers can open the app and reports. Co-owners can also run jobs, edit schedules and secrets, and share{% if can_deploy %}; with the publisher role they can deploy too{% endif %}.
+    {% if realm_search is sameas false %}Searching the Keycloak realm isn't available (the client's service account needs the role <code>view-users</code>); type the exact username or e-mail.{% endif %}</p>
+
+  {% if role == "admin" %}
+  <form class="row" method="post" action="/projects/{{ p.name }}/owner" style="margin-top: 10px">
+    {{ m.csrf_field() }}
+    <label for="owner" style="margin:0" class="small">Owner</label>
+    <select id="owner" name="user_id" style="width:auto">
+      <option value="">— none (admins manage it) —</option>
+      {% for u in all_users %}<option value="{{ u.id }}" {% if p.owner_id == u.id %}selected{% endif %}>{{ u.username }}</option>{% endfor %}
+    </select>
+    <button type="submit">Change owner</button>
+  </form>
+  {% endif %}
 </div>
 
+<div class="card" id="secrets">
+  <h2>Secrets</h2>
+  <p class="muted small">Passed to the app, jobs and renders as environment variables. Values are stored encrypted and never shown again. Redeploy or restart the app to apply changes to a running app.</p>
+  {% if p.secrets %}
+  <table>
+    {% for s in p.secrets %}
+    <tr><td><code>{{ s.key }}</code></td><td style="text-align:right">{{ m.post_button("/projects/%s/secrets/%s/delete" % (p.name, s.key), "Remove", "link", "Remove secret " ~ s.key ~ "?") }}</td></tr>
+    {% endfor %}
+  </table>
+  {% endif %}
+  <form method="post" action="/projects/{{ p.name }}/secrets" style="max-width: 680px">
+    {{ m.csrf_field() }}
+    <div class="row" style="margin-top: 10px">
+      <input type="text" name="key" placeholder="DATABASE_URL" required style="flex:1" autocomplete="off">
+      <input type="password" name="value" placeholder="value" required style="flex:1" autocomplete="off">
+      <button type="submit">Save</button>
+    </div>
+  </form>
+</div>
+
+{% if can_deploy %}
 <div class="card" id="deploy-triggers">
   <h2>Automatic deploys</h2>
   <p>Polling: {% if p.poll_interval_minutes %}every {{ p.poll_interval_minutes }} min{% if p.last_polled_at %} (last check {{ p.last_polled_at | ago }}){% endif %}{% else %}<span class="muted">off</span>{% endif %}</p>
@@ -175,12 +224,15 @@ curl -fsS -X POST -H "X-Platform-Token: {{ p.webhook_secret }}" {{ webhook_url }
   <h2>Settings</h2>
   <form method="post" action="/projects/{{ p.name }}/settings" style="max-width: 680px">
     {{ m.csrf_field() }}
-    {% set f = p %}
+    {% set f = p %}{% set show_visibility = false %}
     {% include "_project_form.html" %}
     <p><button class="primary" type="submit">Save settings</button></p>
   </form>
 </div>
 
+{% endif %}
+
+{% if can_delete %}
 <div class="card">
   <h2>Delete project</h2>
   <p class="muted small">Stops the app, removes jobs, deployments, images and published docs. The data folder <code>{{ data_dir }}</code> is kept.</p>
@@ -190,4 +242,5 @@ curl -fsS -X POST -H "X-Platform-Token: {{ p.webhook_secret }}" {{ webhook_url }
     <button class="danger" type="submit">Delete project</button>
   </form>
 </div>
+{% endif %}
 {% endblock %}

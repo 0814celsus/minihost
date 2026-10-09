@@ -14,12 +14,42 @@ _CONTENT_PATH_RE = re.compile(r"^/(apps|docs)/([^/?#]+)")
 _SUSPICIOUS_RE = re.compile(r"(^|/)\.\.?(/|$|\?)|%2e|%2f|%5c|\\", re.IGNORECASE)
 
 
-def can_view(db: Session, user: User | None, project: Project) -> bool:
+def project_role(db: Session, user: User | None, project: Project) -> str | None:
+    """'admin' | 'owner' | 'coowner' | 'viewer' | None (no access)."""
     if user is None:
-        return False
-    if user.is_admin or project.visibility == "all_users":
-        return True
-    return db.get(ProjectAccess, (user.id, project.id)) is not None
+        return None
+    if user.is_admin:
+        return "admin"
+    if project.owner_id == user.id:
+        return "owner"
+    grant = db.get(ProjectAccess, (user.id, project.id))
+    if grant is not None:
+        return grant.role
+    return "viewer" if project.visibility == "all_users" else None
+
+
+def can_view(db: Session, user: User | None, project: Project) -> bool:
+    return project_role(db, user, project) is not None
+
+
+def can_manage(db: Session, user: User | None, project: Project) -> bool:
+    """Run jobs, edit schedules/secrets, start/stop the app, share."""
+    return project_role(db, user, project) in ("admin", "owner", "coowner")
+
+
+def can_deploy(db: Session, user: User | None, project: Project) -> bool:
+    """Deploy, roll back and change where the code comes from: publishers only."""
+    role = project_role(db, user, project)
+    return role == "admin" or (role in ("owner", "coowner") and bool(user and user.is_publisher))
+
+
+def can_delete(db: Session, user: User | None, project: Project) -> bool:
+    role = project_role(db, user, project)
+    return role == "admin" or (role == "owner" and bool(user and user.is_publisher))
+
+
+def can_create(user: User | None) -> bool:
+    return bool(user and (user.is_admin or user.is_publisher))
 
 
 def visible_projects(db: Session, user: User) -> list[Project]:

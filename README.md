@@ -6,7 +6,7 @@ Self-hosted hosting for Python and R projects on one machine:
 - **Shiny apps** (R and Python): each app starts on the first visit and stops when idle.
 - **Reports** (Quarto, R Markdown, Jupyter, marimo): rendered at deploy time, re-rendered on a calendar schedule you set in the UI (daily, weekly on chosen weekdays, or monthly), with previous versions kept browsable.
 
-Each project is a Git repository with a `platform.toml` file at its root. You deploy a project from the web UI, from a webhook, or by having the platform poll the branch. Every project runs in its own Docker image. Users log in through Keycloak (single sign-on) or with local accounts, and admins grant viewers access per project.
+Each project is a Git repository with a `platform.toml` file at its root. You deploy a project from the web UI, from a webhook, or by having the platform poll the branch. Every project runs in its own Docker image. Users log in through Keycloak (single sign-on) or with local accounts. Publishers create and deploy their own projects and share them with others as viewers or co-owners.
 
 ```
 Browser ──► Traefik :80 ──┬─► /           control plane (FastAPI + HTMX UI)

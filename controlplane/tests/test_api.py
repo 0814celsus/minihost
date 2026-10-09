@@ -41,7 +41,9 @@ def test_session_cookie_is_not_enough(client):
 def test_viewer_tokens_cannot_use_admin_api(client):
     tok = token_for("viewer", admin=False)
     assert client.get("/api/v1/me", headers=auth(tok)).status_code == 200
-    assert client.get("/api/v1/projects", headers=auth(tok)).status_code == 403
+    assert client.get("/api/v1/projects", headers=auth(tok)).json() == []      # manages nothing
+    assert client.post("/api/v1/projects", json={"name": "x", "git_url": "/x.git"}, headers=auth(tok)).status_code == 403
+    assert client.post("/api/v1/validate", content='runtime = "r"', headers=auth(tok)).status_code == 403
 
 
 def test_expired_and_revoked_tokens(client):
@@ -118,13 +120,15 @@ def test_secrets_access_and_schedule(client):
     assert client.put("/api/v1/projects/sales/secrets/bad-key", json={"value": "x"}, headers=h).status_code == 400
     make_user("viewer")
     assert client.put("/api/v1/projects/sales/access/viewer", headers=h).json()["ok"]
-    assert client.put("/api/v1/projects/sales/access/ghost", headers=h).status_code == 404
+    assert client.put("/api/v1/projects/sales/access/ghost", headers=h).json()["result"] == "invited"
     r = client.put(f"/api/v1/reports/{jid}/schedule", headers=h,
                    json={"frequency": "weekly", "start": "2026-10-12", "hour": 7, "weekdays": [0, 2]})
     assert r.status_code == 200 and r.json()["schedule"].startswith("Every Monday and Wednesday at 07:00")
     assert len(r.json()["next_runs"]) == 5
     detail = client.get("/api/v1/projects/sales", headers=h).json()
-    assert detail["secrets"] == ["API_KEY"] and detail["viewers"] == ["viewer"]
+    assert detail["secrets"] == ["API_KEY"]
+    assert [(m["username"], m["role"], m["pending"]) for m in detail["members"]] == [
+        ("viewer", "viewer", False), ("ghost", "viewer", True)]
     assert detail["reports"][0]["path"] == "report.qmd" and detail["reports"][0]["schedule"].startswith("Every Monday")
     bad = client.put(f"/api/v1/reports/{jid}/schedule", headers=h, json={"frequency": "monthly", "start": "2026-10-12", "hour": 7})
     assert bad.status_code == 400 and "day of the month" in bad.json()["detail"]

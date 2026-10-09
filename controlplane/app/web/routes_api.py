@@ -1,4 +1,7 @@
-"""JSON API for scripts and Claude Code (bearer-token auth, admin only).
+"""JSON API for scripts and Claude Code (bearer-token auth).
+
+Same rules as the web UI: admins manage everything, owners/co-owners their
+projects; creating projects and deploying need the publisher (or admin) role.
 
     GET    /api/v1/me
     POST   /api/v1/validate                          body: platform.toml text
@@ -18,7 +21,9 @@
     GET    /api/v1/runs/{id}/log?offset=N
     PUT    /api/v1/projects/{name}/secrets/{key}     {value}
     DELETE /api/v1/projects/{name}/secrets/{key}
-    PUT    /api/v1/projects/{name}/access/{username}  grant a viewer
+    GET    /api/v1/projects/{name}/sharing           owner, co-owners, viewers, pending invites
+    PUT    /api/v1/projects/{name}/access/{who}      {role: viewer|coowner}; unknown people are invited
+    DELETE /api/v1/projects/{name}/access/{who}
     PUT    /api/v1/jobs/{job_id}/schedule            {frequency, start, hour, minute?, timezone?, weekdays?, month_day?}
     DELETE /api/v1/jobs/{job_id}/schedule            a job falls back to its platform.toml cron
            (/api/v1/reports/{job_id}/schedule is the same; job ids of reports are listed per project)
@@ -33,8 +38,9 @@ from fastapi.responses import JSONResponse, PlainTextResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import logs, schedules
-from app.auth.tokens import api_admin, api_user
+from app import logs, schedules, sharing
+from app.auth import access
+from app.auth.tokens import api_user
 from app.config import get_settings
 from app.crypto import encrypt
 from app.db import get_db
@@ -43,10 +49,11 @@ from app.projects import deploy
 from app.projects.manifest import ENV_KEY_RE, NAME_RE, ManifestError, validate
 from app.runtime import apps, jobs, reports
 from app.web.routes_auth import public_base
-from app.web.routes_projects import _apply_settings, report_row
+from app.web.routes_projects import _apply_settings, _require, read_app_logs, report_row
 
 router = APIRouter(prefix="/api/v1")
 DB = Depends(get_db, scope="function")
+USER = Depends(api_user)
 
 
 def _ts(dt):
@@ -114,7 +121,9 @@ def _project(request: Request, db: Session, p: Project, full: bool = True) -> di
                      "last_run": _run(request, r["last"]) if r["last"] else None}
                     for r in (report_row(p, j) for j in p.jobs if j.is_report)],
         "secrets": [s.key for s in p.secrets],
-        "viewers": sorted(g.user.username for g in p.grants),
+        "owner": p.owner.username if p.owner else None,
+        "role": None,  # filled in by the caller
+        "members": sharing.members(db, p),
         "webhook": {"url": f"{base}/hooks/deploy/{p.name}", "header": "X-Platform-Token"},
     })
     return out
@@ -124,11 +133,27 @@ def _ts_aware(dt):
     return dt.isoformat() if dt else None
 
 
-def _get_project(db: Session, name: str) -> Project:
+def _get_project(db: Session, user: User, name: str, need: str = "manage") -> Project:
     p = db.scalar(select(Project).where(Project.name == name))
-    if p is None:
+    if p is None or not access.can_view(db, user, p):
         raise HTTPException(404, f"No project called {name!r}")
-    return p
+    return _require(db, user, p, need)
+
+
+def _owned(db: Session, user: User, obj, what: str):
+    """A deployment/job/run of a project the caller may manage (404 otherwise)."""
+    if obj is None:
+        raise HTTPException(404, f"No such {what}")
+    project = obj.project if hasattr(obj, "project") else obj.job.project
+    if not access.can_view(db, user, project):
+        raise HTTPException(404, f"No such {what}")
+    _require(db, user, project)
+    return obj
+
+
+def _require_creator(user: User) -> None:
+    if not access.can_create(user):
+        raise HTTPException(403, "Creating projects needs the admin or publisher role")
 
 
 def _log_response(path: Path, offset: int, finished: bool) -> PlainTextResponse:
@@ -143,13 +168,15 @@ def _log_response(path: Path, offset: int, finished: bool) -> PlainTextResponse:
 
 @router.get("/me")
 def me(user: User = Depends(api_user)):
-    return {"username": user.username, "is_admin": user.is_admin, "auth_source": user.auth_source,
+    return {"username": user.username, "is_admin": user.is_admin, "is_publisher": user.is_publisher,
+            "can_create_projects": access.can_create(user), "auth_source": user.auth_source,
             "timezone": get_settings().timezone}
 
 
-@router.post("/validate", dependencies=[Depends(api_admin)])
-async def validate_manifest(request: Request):
+@router.post("/validate")
+async def validate_manifest(request: Request, user: User = USER):
     """Validate platform.toml text (request body). File paths are checked at deploy time."""
+    _require_creator(user)
     try:
         m = validate(tomllib.loads((await request.body()).decode()))
     except (tomllib.TOMLDecodeError, UnicodeDecodeError) as e:
@@ -159,20 +186,23 @@ async def validate_manifest(request: Request):
     return {"ok": True, "manifest": m}
 
 
-@router.get("/projects", dependencies=[Depends(api_admin)])
-def list_projects(request: Request, db: Session = DB):
-    return [_project(request, db, p, full=False)
-            for p in db.scalars(select(Project).order_by(Project.name)).all()]
+@router.get("/projects")
+def list_projects(request: Request, db: Session = DB, user: User = USER):
+    """Projects the caller can manage (owner, co-owner, or all for admins)."""
+    return [{**_project(request, db, p, full=False), "role": access.project_role(db, user, p)}
+            for p in db.scalars(select(Project).order_by(Project.name)).all()
+            if access.can_manage(db, user, p)]
 
 
-@router.post("/projects", status_code=201, dependencies=[Depends(api_admin)])
-def create_project(request: Request, body: dict = Body(...), db: Session = DB):
+@router.post("/projects", status_code=201)
+def create_project(request: Request, body: dict = Body(...), db: Session = DB, user: User = USER):
+    _require_creator(user)
     name = str(body.get("name", "")).strip().lower()
     if not NAME_RE.match(name):
         raise HTTPException(400, "name: lowercase letters, digits and dashes; must start with a letter or digit")
     if db.scalar(select(Project).where(Project.name == name)):
         raise HTTPException(409, f"A project called {name} already exists")
-    p = Project(name=name, git_url="", webhook_secret=pysecrets.token_hex(20))
+    p = Project(name=name, git_url="", webhook_secret=pysecrets.token_hex(20), owner_id=user.id)
     _apply_settings(p, description=str(body.get("description", "")), git_url=str(body.get("git_url", "")),
                     branch=str(body.get("branch", "main")), git_username="", git_token="", ssh_key="",
                     visibility=str(body.get("visibility", "restricted")),
@@ -182,14 +212,17 @@ def create_project(request: Request, body: dict = Body(...), db: Session = DB):
     return _project(request, db, p)
 
 
-@router.get("/projects/{name}", dependencies=[Depends(api_admin)])
-def get_project(request: Request, name: str, db: Session = DB):
-    return _project(request, db, _get_project(db, name))
+@router.get("/projects/{name}")
+def get_project(request: Request, name: str, db: Session = DB, user: User = USER):
+    p = _get_project(db, user, name)
+    return {**_project(request, db, p), "role": access.project_role(db, user, p),
+            "can_deploy": access.can_deploy(db, user, p)}
 
 
-@router.patch("/projects/{name}", dependencies=[Depends(api_admin)])
-def update_project(request: Request, name: str, body: dict = Body(...), db: Session = DB):
-    p = _get_project(db, name)
+@router.patch("/projects/{name}")
+def update_project(request: Request, name: str, body: dict = Body(...), db: Session = DB, user: User = USER):
+    code_fields = {"git_url", "branch", "poll_interval_minutes"}
+    p = _get_project(db, user, name, "deploy" if code_fields & set(body) else "manage")
     poll = body.get("poll_interval_minutes", p.poll_interval_minutes)
     _apply_settings(p, description=str(body.get("description", p.description)),
                     git_url=str(body.get("git_url", p.git_url)), branch=str(body.get("branch", p.branch)),
@@ -199,9 +232,9 @@ def update_project(request: Request, name: str, body: dict = Body(...), db: Sess
     return _project(request, db, p)
 
 
-@router.post("/projects/{name}/deploy", status_code=202, dependencies=[Depends(api_admin)])
-def deploy_project(request: Request, name: str, db: Session = DB):
-    p = _get_project(db, name)
+@router.post("/projects/{name}/deploy", status_code=202)
+def deploy_project(request: Request, name: str, db: Session = DB, user: User = USER):
+    p = _get_project(db, user, name, "deploy")
     project_id = p.id
     db.rollback()
     dep_id = deploy.start_deployment(project_id, trigger="api")
@@ -212,62 +245,56 @@ def deploy_project(request: Request, name: str, db: Session = DB):
     return {"already_running": already, "deployment": _deployment(request, db.get(Deployment, dep_id))}
 
 
-def _app_project(db: Session, name: str) -> str:
-    p = _get_project(db, name)
+def _app_project(db: Session, user: User, name: str) -> str:
+    p = _get_project(db, user, name)
     if p.app is None:
         raise HTTPException(404, f"{name} has no deployed app")
     return p.name
 
 
-@router.get("/projects/{name}/app", dependencies=[Depends(api_admin)])
-def app_status(name: str, db: Session = DB):
-    _app_project(db, name)
+@router.get("/projects/{name}/app")
+def app_status(name: str, db: Session = DB, user: User = USER):
+    _app_project(db, user, name)
     state, error = apps.status(name)
     return {"state": state, "error": error}
 
 
-@router.post("/projects/{name}/app/start", dependencies=[Depends(api_admin)])
-def app_start(name: str, db: Session = DB):
-    _app_project(db, name)
+@router.post("/projects/{name}/app/start")
+def app_start(name: str, db: Session = DB, user: User = USER):
+    _app_project(db, user, name)
     db.rollback()
     return {"state": apps.ensure_running(name)}
 
 
-@router.post("/projects/{name}/app/stop", dependencies=[Depends(api_admin)])
-def app_stop(name: str, db: Session = DB):
-    _app_project(db, name)
+@router.post("/projects/{name}/app/stop")
+def app_stop(name: str, db: Session = DB, user: User = USER):
+    _app_project(db, user, name)
     db.rollback()
     apps.stop(name, "stopped via API")
     return {"state": "stopped"}
 
 
-@router.get("/projects/{name}/app/logs", dependencies=[Depends(api_admin)], response_class=PlainTextResponse)
-def app_logs(name: str, db: Session = DB):
-    from app.web.routes_projects import app_logs as page_logs
-    _app_project(db, name)
-    return page_logs(name, db)
+@router.get("/projects/{name}/app/logs", response_class=PlainTextResponse)
+def app_logs(name: str, db: Session = DB, user: User = USER):
+    _app_project(db, user, name)
+    return read_app_logs(name)
 
 
-@router.get("/deployments/{dep_id}", dependencies=[Depends(api_admin)])
-def get_deployment(request: Request, dep_id: int, db: Session = DB):
-    d = db.get(Deployment, dep_id)
-    if d is None:
-        raise HTTPException(404, "No such deployment")
+@router.get("/deployments/{dep_id}")
+def get_deployment(request: Request, dep_id: int, db: Session = DB, user: User = USER):
+    d = _owned(db, user, db.get(Deployment, dep_id), "deployment")
     return _deployment(request, d)
 
 
-@router.get("/deployments/{dep_id}/log", dependencies=[Depends(api_admin)])
-def deployment_log(dep_id: int, offset: int = 0, db: Session = DB):
-    d = db.get(Deployment, dep_id)
-    if d is None:
-        raise HTTPException(404, "No such deployment")
+@router.get("/deployments/{dep_id}/log")
+def deployment_log(dep_id: int, offset: int = 0, db: Session = DB, user: User = USER):
+    d = _owned(db, user, db.get(Deployment, dep_id), "deployment")
     return _log_response(logs.deployment_log(dep_id), offset, d.finished)
 
 
-@router.post("/jobs/{job_id}/run", status_code=202, dependencies=[Depends(api_admin)])
-def run_job(request: Request, job_id: int, db: Session = DB):
-    if db.get(Job, job_id) is None:
-        raise HTTPException(404, "No such job or report")
+@router.post("/jobs/{job_id}/run", status_code=202)
+def run_job(request: Request, job_id: int, db: Session = DB, user: User = USER):
+    _owned(db, user, db.get(Job, job_id), "job or report")
     db.rollback()
     run_id = jobs.enqueue_run(job_id, "api")
     if run_id is None:
@@ -277,25 +304,21 @@ def run_job(request: Request, job_id: int, db: Session = DB):
     return _run(request, db.get(Run, run_id))
 
 
-@router.get("/runs/{run_id}", dependencies=[Depends(api_admin)])
-def get_run(request: Request, run_id: int, db: Session = DB):
-    r = db.get(Run, run_id)
-    if r is None:
-        raise HTTPException(404, "No such run")
+@router.get("/runs/{run_id}")
+def get_run(request: Request, run_id: int, db: Session = DB, user: User = USER):
+    r = _owned(db, user, db.get(Run, run_id), "run")
     return _run(request, r)
 
 
-@router.get("/runs/{run_id}/log", dependencies=[Depends(api_admin)])
-def run_log(run_id: int, offset: int = 0, db: Session = DB):
-    r = db.get(Run, run_id)
-    if r is None:
-        raise HTTPException(404, "No such run")
+@router.get("/runs/{run_id}/log")
+def run_log(run_id: int, offset: int = 0, db: Session = DB, user: User = USER):
+    r = _owned(db, user, db.get(Run, run_id), "run")
     return _log_response(logs.run_log(run_id), offset, r.finished)
 
 
-@router.put("/projects/{name}/secrets/{key}", dependencies=[Depends(api_admin)])
-def set_secret(name: str, key: str, body: dict = Body(...), db: Session = DB):
-    p = _get_project(db, name)
+@router.put("/projects/{name}/secrets/{key}")
+def set_secret(name: str, key: str, body: dict = Body(...), db: Session = DB, user: User = USER):
+    p = _get_project(db, user, name)
     if not ENV_KEY_RE.match(key):
         raise HTTPException(400, "Secret names must be valid environment variable names")
     value = body.get("value")
@@ -309,32 +332,43 @@ def set_secret(name: str, key: str, body: dict = Body(...), db: Session = DB):
     return {"ok": True, "key": key, "note": "applies to new job runs, renders and app starts"}
 
 
-@router.delete("/projects/{name}/secrets/{key}", dependencies=[Depends(api_admin)])
-def delete_secret(name: str, key: str, db: Session = DB):
-    p = _get_project(db, name)
+@router.delete("/projects/{name}/secrets/{key}")
+def delete_secret(name: str, key: str, db: Session = DB, user: User = USER):
+    p = _get_project(db, user, name)
     for s in p.secrets:
         if s.key == key:
             db.delete(s)
     return {"ok": True}
 
 
-@router.put("/projects/{name}/access/{username}", dependencies=[Depends(api_admin)])
-def grant(name: str, username: str, db: Session = DB):
-    p = _get_project(db, name)
-    u = db.scalar(select(User).where(User.username == username))
-    if u is None:
-        raise HTTPException(404, f"No user {username!r}; single sign-on users appear after their first login")
-    if db.get(ProjectAccess, (u.id, p.id)) is None:
-        db.add(ProjectAccess(user_id=u.id, project_id=p.id))
-    return {"ok": True}
+@router.get("/projects/{name}/sharing")
+def get_sharing(name: str, db: Session = DB, user: User = USER):
+    p = _get_project(db, user, name)
+    return {"visibility": p.visibility, "members": sharing.members(db, p)}
 
 
-@router.put("/jobs/{job_id}/schedule", dependencies=[Depends(api_admin)])
-@router.put("/reports/{job_id}/schedule", dependencies=[Depends(api_admin)])
-def set_schedule(job_id: int, body: dict = Body(...), db: Session = DB):
-    j = db.get(Job, job_id)
-    if j is None:
-        raise HTTPException(404, "No such job or report")
+@router.put("/projects/{name}/access/{who}")
+def grant(name: str, who: str, body: dict | None = Body(None), db: Session = DB, user: User = USER):
+    """Share with a user (username or e-mail) as viewer or co-owner. Unknown people get an
+    invite that turns into access at their first login."""
+    p = _get_project(db, user, name)
+    try:
+        result = sharing.share(db, p, who, str((body or {}).get("role", "viewer")), user)
+    except sharing.SharingError as e:
+        raise HTTPException(400, str(e)) from None
+    return {"ok": True, "result": result}
+
+
+@router.delete("/projects/{name}/access/{who}")
+def revoke(name: str, who: str, db: Session = DB, user: User = USER):
+    p = _get_project(db, user, name)
+    return {"ok": True, "removed": sharing.unshare(db, p, who)}
+
+
+@router.put("/jobs/{job_id}/schedule")
+@router.put("/reports/{job_id}/schedule")
+def set_schedule(job_id: int, body: dict = Body(...), db: Session = DB, user: User = USER):
+    j = _owned(db, user, db.get(Job, job_id), "job or report")
     form = {k: (v if isinstance(v, list) else str(v)) for k, v in body.items()}
     form.setdefault("timezone", get_settings().timezone)
     try:
@@ -349,12 +383,10 @@ def set_schedule(job_id: int, body: dict = Body(...), db: Session = DB):
             "next_runs": [r.isoformat() for r in schedules.next_runs(spec)]}
 
 
-@router.delete("/jobs/{job_id}/schedule", dependencies=[Depends(api_admin)])
-@router.delete("/reports/{job_id}/schedule", dependencies=[Depends(api_admin)])
-def delete_schedule(job_id: int, db: Session = DB):
-    j = db.get(Job, job_id)
-    if j is None:
-        raise HTTPException(404, "No such job or report")
+@router.delete("/jobs/{job_id}/schedule")
+@router.delete("/reports/{job_id}/schedule")
+def delete_schedule(job_id: int, db: Session = DB, user: User = USER):
+    j = _owned(db, user, db.get(Job, job_id), "job or report")
     j.schedule_spec = None
     fallback = None if j.is_report else j.schedule
     db.commit()

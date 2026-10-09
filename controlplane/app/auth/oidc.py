@@ -1,8 +1,9 @@
 """Single sign-on through an OIDC provider (Keycloak).
 
 Authorization Code flow with PKCE via Authlib. Keycloak decides who is an admin
-(the `oidc_admin_role` realm role, client role or group); per-project access is
-still granted in the platform. Users are created on their first login.
+(`oidc_admin_role`) and who may publish projects (`oidc_publisher_role`) — realm
+role, client role or group. Per-project access is granted in miniHost. Users are
+created on their first login, which also claims projects shared with them before.
 """
 
 import base64
@@ -12,6 +13,7 @@ from authlib.integrations.starlette_client import OAuth
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app import sharing
 from app.config import get_settings
 from app.db import utcnow
 from app.models import User
@@ -93,6 +95,8 @@ def provision(db: Session, claims: dict, roles: set[str]) -> User:
     user.username = username
     user.email = claims.get("email")
     user.is_admin = s.oidc_admin_role in roles
+    user.is_publisher = s.oidc_publisher_role in roles
     user.last_login_at = utcnow()
     db.flush()
+    sharing.claim_invites(db, user)
     return user

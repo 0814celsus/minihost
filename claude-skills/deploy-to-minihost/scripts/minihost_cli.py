@@ -23,7 +23,9 @@ Commands (run with -h for options):
   schedule NAME JOB_OR_REPORT …  calendar schedule (daily/weekly/monthly); for a job it
                                  replaces the cron line from platform.toml
   unschedule NAME JOB_OR_REPORT  remove it (a job falls back to its platform.toml cron)
-  grant NAME USERNAME            give a viewer access to the project
+  share NAME WHO [--coowner]     share with a user (username or e-mail; people who haven't
+                                 logged in yet get access at their first login)
+  unshare NAME WHO
 Exit code is 0 on success, 1 on failure, 2 on usage/config errors.
 """
 
@@ -199,10 +201,12 @@ def find_job(project: dict, ident: str) -> dict:
 
 def cmd_whoami(a):
     me = api("GET", "/me")
-    print(f"{base_url()}: logged in as {me['username']} ({'admin' if me['is_admin'] else 'viewer'}, "
-          f"{me['auth_source']}); platform timezone {me['timezone']}")
-    if not me["is_admin"]:
-        die("deploying needs an admin token")
+    role = "admin" if me["is_admin"] else ("publisher" if me.get("is_publisher") else "viewer")
+    print(f"{base_url()}: logged in as {me['username']} ({role}, {me['auth_source']}); "
+          f"timezone {me['timezone']}")
+    if not me.get("can_create_projects", me["is_admin"]):
+        die("creating and deploying projects needs the publisher role (Keycloak role platform-publisher) "
+            "or admin; co-owners can still run jobs, schedule and share")
 
 
 def cmd_check(a):
@@ -423,8 +427,10 @@ def cmd_status(a):
               + ("" if r["in_live_version"] else "  [not in live platform.toml]"))
     if p["secrets"]:
         print(f"  secrets: {', '.join(p['secrets'])}")
-    if p["viewers"]:
-        print(f"  viewers: {', '.join(p['viewers'])}")
+    print(f"  your role: {p.get('role')}" + ("" if p.get("can_deploy", True) else " (can't deploy)"))
+    people = [f"{m['username']} ({m['role']}{', invited' if m['pending'] else ''})" for m in p.get("members", [])]
+    print(f"  shared with: {', '.join(people) or 'nobody'}"
+          + (" + every logged-in user" if p["visibility"] == "all_users" else ""))
 
 
 def cmd_run(a):
@@ -491,9 +497,18 @@ def cmd_unschedule(a):
     print(f"schedule removed from {j['label']}; now: {r['now']}")
 
 
-def cmd_grant(a):
-    api("PUT", f"/projects/{a.name}/access/{a.username}")
-    print(f"{a.username} can now see {a.name}")
+def cmd_share(a):
+    role = "coowner" if a.coowner else "viewer"
+    r = api("PUT", f"/projects/{a.name}/access/{a.who}", {"role": role})
+    if r["result"] == "invited":
+        print(f"{a.who} hasn't logged in yet: invited as {role}; access starts at their first login")
+    else:
+        print(f"{a.who} is now {role} of {a.name}")
+
+
+def cmd_unshare(a):
+    r = api("DELETE", f"/projects/{a.name}/access/{a.who}")
+    print(f"removed {a.who} from {a.name}" if r["removed"] else f"{a.who} had no access to {a.name}")
 
 
 def main():
@@ -554,10 +569,16 @@ def main():
     c.add_argument("name")
     c.add_argument("report", metavar="job_or_report")
     c.set_defaults(func=cmd_unschedule)
-    c = sub.add_parser("grant")
+    for alias in ("share", "grant"):
+        c = sub.add_parser(alias)
+        c.add_argument("name")
+        c.add_argument("who", help="username or e-mail")
+        c.add_argument("--coowner", action="store_true", help="may also run jobs, schedule, share (and deploy, if publisher)")
+        c.set_defaults(func=cmd_share)
+    c = sub.add_parser("unshare")
     c.add_argument("name")
-    c.add_argument("username")
-    c.set_defaults(func=cmd_grant)
+    c.add_argument("who")
+    c.set_defaults(func=cmd_unshare)
     a = ap.parse_args()
     try:
         a.func(a)

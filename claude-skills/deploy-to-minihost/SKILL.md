@@ -117,8 +117,10 @@ intent), stop and explain what you found.
   in the UI.
 - **Jobs**: offer to run a job once with `$P run NAME JOB`. Ask first if the job has side effects
   outside the platform (sends emails, writes to databases, calls paid APIs).
-- **Access**: `$P grant NAME USERNAME` gives a viewer access (single sign-on users exist after their
-  first login); `--visibility all_users` on create, or the project page, shares with everyone.
+- **Sharing**: `$P share NAME WHO [--coowner]` with a Keycloak username or e-mail. People who
+  haven't logged in yet are invited and get access at their first login. Viewers open the app and
+  reports; co-owners can also run jobs, schedule and share. `--visibility all_users` on create (or
+  the project page) shares with every logged-in user. The person who creates a project owns it.
 
 `$P status NAME` summarises the live version, URLs, app state, jobs, reports and schedules.
 
@@ -126,8 +128,8 @@ intent), stop and explain what you found.
 
 Tell the user concisely: what is live (commit), the URLs (app `/apps/NAME/`, reports via
 `/reports/NAME`, manage page `/projects/NAME`), what runs when (jobs and report schedules with the
-next run), which secrets are set, and anything they still need to do (provide a secret, grant
-viewers, copy data). Mention fixes you made to their code.
+next run), which secrets are set, who it is shared with, and anything they still need to do
+(provide a secret, share it, copy data). Mention fixes you made to their code.
 
 ## Redeploying
 

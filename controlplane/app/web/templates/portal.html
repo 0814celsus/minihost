@@ -7,11 +7,11 @@
     <p class="sub">{{ cards | length }} project{{ "" if cards | length == 1 else "s" }} you can access</p>
   </div>
   <span class="spacer"></span>
-  {% if user.is_admin %}<a class="button primary" href="/projects/new">New project</a>{% endif %}
+  {% if can_create %}<a class="button primary" href="/projects/new">New project</a>{% endif %}
 </div>
 {% if not cards %}
 <div class="card">
-  {% if user.is_admin %}
+  {% if can_create %}
   <p>No projects yet. <a href="/projects/new">Add your first project</a> from a Git repository that contains a <code>platform.toml</code>.</p>
   {% else %}
   <p>Nothing has been shared with you yet. Ask an admin to give you access to a project.</p>
@@ -25,7 +25,7 @@
     <div class="row">
       <h2 style="margin:0">{{ p.name }}</h2>
       <span class="spacer"></span>
-      {% if user.is_admin %}<a class="small" href="/projects/{{ p.name }}">Manage</a>{% endif %}
+      {% if c.manage %}<a class="small" href="/projects/{{ p.name }}">Manage</a>{% endif %}
     </div>
     {% if p.description %}<p class="muted" style="margin:0">{{ p.description }}</p>{% endif %}
     <div class="row" style="margin-top:auto">
@@ -34,7 +34,8 @@
       <a class="small" href="/reports/{{ p.name }}">Versions</a>{% endif %}
       {% if not c.has_app and not c.has_docs %}<span class="muted small">{% if p.current_deployment %}{{ c.jobs }} job{{ "" if c.jobs == 1 else "s" }}{% else %}Not deployed yet{% endif %}</span>{% endif %}
     </div>
-    {% if user.is_admin and c.has_app %}<div class="small muted">App {{ m.badge(c.app_state or "stopped") }}</div>{% endif %}
+    {% if c.manage and c.has_app %}<div class="small muted">App {{ m.badge(c.app_state or "stopped") }}</div>{% endif %}
+    {% if c.owner and c.owner != user.username %}<div class="small muted">by {{ c.owner }}</div>{% endif %}
   </div>
 {% endfor %}
 </div>

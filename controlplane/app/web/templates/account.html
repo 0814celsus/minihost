@@ -27,10 +27,10 @@
 </div>
 {% endif %}
 
-{% if account.is_admin %}
+{% if can_use_api %}
 <div class="card" id="tokens">
   <h2>API tokens</h2>
-  <p class="muted small">For scripts and Claude Code: send <code>Authorization: Bearer &lt;token&gt;</code> to <code>{{ api_base }}/api/v1/…</code>. A token has your admin rights; revoke it when you no longer need it.</p>
+  <p class="muted small">For scripts and Claude Code: send <code>Authorization: Bearer &lt;token&gt;</code> to <code>{{ api_base }}/api/v1/…</code>. A token acts with your rights (deploying your projects, sharing them); revoke it when you no longer need it.</p>
   {% if new_token %}
   <div class="notice">
     <p style="margin-top:0">Your new token (copy it now, it won't be shown again):</p>

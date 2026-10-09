@@ -27,6 +27,7 @@ class Settings(BaseSettings):
     oidc_client_secret: str | None = None
     oidc_scopes: str = "openid profile email"
     oidc_admin_role: str = "platform-admin"  # realm/client role or group that makes an admin
+    oidc_publisher_role: str = "platform-publisher"  # may create + deploy own projects
     oidc_button_label: str = "Log in with Keycloak"
     oidc_session_hours: int = 12            # then re-checked with the provider
     # Local username/password accounts: "all", "admins" (break-glass only) or "off"

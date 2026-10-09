@@ -1,0 +1,3 @@
+<datalist id="people">
+{% for x in people %}<option value="{{ x.username }}">{{ x.name or x.username }}{% if x.email %} · {{ x.email }}{% endif %}{% if x.source == "realm" %} · Keycloak{% endif %}</option>
+{% endfor %}</datalist>

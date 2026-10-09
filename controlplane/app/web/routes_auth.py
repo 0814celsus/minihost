@@ -12,7 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.auth import oidc
-from app.auth.access import decide
+from app.auth.access import can_create, decide
 from app.auth.tokens import create_token
 from app.auth.passwords import (DUMMY_HASH, MIN_PASSWORD_LENGTH, hash_password,
                                 verify_password)
@@ -152,10 +152,11 @@ async def logout(request: Request):
 
 def _account_page(request: Request, user: User, db: Session, status_code: int = 200, **ctx):
     tokens = db.scalars(select(ApiToken).where(ApiToken.user_id == user.id)
-                        .order_by(ApiToken.id.desc())).all() if user.is_admin else []
+                        .order_by(ApiToken.id.desc())).all() if can_create(user) else []
     ctx.setdefault("message", None)
     ctx.setdefault("error", None)
     return render(request, "account.html", status_code=status_code, account=user, tokens=tokens,
+                  can_use_api=can_create(user),
                   new_token=ctx.pop("new_token", None), api_base=public_base(request), **ctx)
 
 
@@ -167,8 +168,8 @@ def account(request: Request, user: User = Depends(require_user), db: Session = 
 @router.post("/account/tokens", dependencies=[Depends(verify_csrf)])
 def create_api_token(request: Request, name: str = Form("token"), days: str = Form("90"),
                      user: User = Depends(require_user), db: Session = Depends(get_db, scope="function")):
-    if not user.is_admin:
-        raise HTTPException(403, "API tokens are for admins")
+    if not can_create(user):
+        raise HTTPException(403, "API tokens are for admins and publishers")
     plain, _ = create_token(db, user, name, int(days) if days.isdigit() and int(days) > 0 else None)
     return _account_page(request, user, db, new_token=plain,
                          message="Token created. Copy it now; it won't be shown again.")

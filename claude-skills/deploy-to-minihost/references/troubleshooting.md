@@ -21,7 +21,8 @@ platform.toml → building image → rendering reports → live. Failure in a ph
 | `is a .py file but not a marimo notebook` | plain script listed as report | list it as a `[[jobs]]` command instead, or convert to marimo |
 | `A project called x already exists` (409) | name taken | use `status` to check it is the same project, or pick another name |
 | HTTP 401 | token missing/expired/revoked | new token on the Account page, save to `~/.config/platform/token` |
-| HTTP 403 `needs an admin account` | token of a viewer | token must belong to an admin |
+| HTTP 403 `needs the publisher role` / `Deploying needs …` | the token's user isn't a publisher or doesn't own the project | ask an admin for the Keycloak role `platform-publisher`, or to be made co-owner |
+| HTTP 404 for a project that exists | the token's user has no access to it | ask the owner to share it (`share … --coowner`) |
 | `CERTIFICATE_VERIFY_FAILED` | miniHost's local CA isn't trusted on this machine | copy `certs/minihost-ca.crt` from db-02 to `~/.config/platform/ca.crt` |
 
 ## App starts but isn't healthy (`app-check` FAILED)

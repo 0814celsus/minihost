@@ -3,7 +3,7 @@
 {% block content %}
 <div class="card login">
   <h1>Log in</h1>
-  <p class="sub">Apps, reports and jobs</p>
+  <p class="sub">{% if public_site %}Apps and reports shared with you{% else %}Apps, reports and jobs{% endif %}</p>
   {% if error %}<p class="error">{{ error }}</p>{% endif %}
   {% if oidc_enabled %}
   <p><a class="button primary" style="display:block; text-align:center" href="/auth/oidc/login?next={{ next | urlencode }}">{{ oidc_label }}</a></p>

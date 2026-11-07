@@ -125,10 +125,22 @@
     <label for="visibility" style="margin:0">Who can open it</label>
     <select id="visibility" name="visibility" style="width:auto" onchange="this.form.submit()">
       <option value="restricted" {% if p.visibility != "all_users" %}selected{% endif %}>Only the people below (and admins)</option>
-      <option value="all_users" {% if p.visibility == "all_users" %}selected{% endif %}>Every logged-in user</option>
+      <option value="all_users" {% if p.visibility == "all_users" %}selected{% endif %}>Every logged-in user{% if public_site_url %} (not people from the internet){% endif %}</option>
     </select>
     <noscript><button type="submit">Save</button></noscript>
   </form>
+  {% if public_site_url %}
+  {% if role == "admin" %}
+  <form class="row" method="post" action="/projects/{{ p.name }}/internet" style="margin: 0 0 10px">
+    {{ m.csrf_field() }}
+    <label style="margin:0"><input type="checkbox" name="internet" {% if p.internet %}checked{% endif %} onchange="this.form.submit()">
+      Reachable from the internet at <code>{{ public_site_url }}/</code></label>
+    <noscript><button type="submit">Save</button></noscript>
+  </form>
+  {% else %}
+  <p class="small muted" style="margin: 0 0 10px">{% if p.internet %}Reachable from the internet at <code>{{ public_site_url }}/</code> (admins decide).{% else %}Not reachable from the internet (admins decide).{% endif %}</p>
+  {% endif %}
+  {% endif %}
 
   <table>
     <tr><th>Person</th><th>Role</th><th></th></tr>
@@ -136,10 +148,11 @@
     {% for mbr in members %}
     <tr>
       <td><strong>{{ mbr.username }}</strong>{% if mbr.email and mbr.email != mbr.username %} <span class="small muted">{{ mbr.email }}</span>{% endif %}
+        {% if mbr.extern %} <span class="small muted">· internet{% if not p.internet %}, locked out while the project isn't reachable from the internet{% endif %}</span>{% endif %}
         {% if mbr.pending %}<br><span class="small muted">invited, gets access at first login</span>{% endif %}</td>
-      <td>{% if mbr.role == "owner" %}Owner{% else %}
+      <td>{% if mbr.role == "owner" %}Owner{% elif mbr.extern %}Viewer{% else %}
         <form class="inline" method="post" action="/projects/{{ p.name }}/share">
-          {{ m.csrf_field() }}<input type="hidden" name="who" value="{{ mbr.username }}">
+          {{ m.csrf_field() }}<input type="hidden" name="who" value="{{ mbr.who }}">
           <select name="role" style="width:auto" onchange="this.form.submit()">
             <option value="viewer" {% if mbr.role == "viewer" %}selected{% endif %}>Viewer</option>
             <option value="coowner" {% if mbr.role == "coowner" %}selected{% endif %}>Co-owner</option>
@@ -147,7 +160,7 @@
         </form>{% endif %}</td>
       <td style="text-align:right">{% if mbr.role != "owner" %}
         <form class="inline" method="post" action="/projects/{{ p.name }}/share/remove">
-          {{ m.csrf_field() }}<input type="hidden" name="who" value="{{ mbr.username }}">
+          {{ m.csrf_field() }}<input type="hidden" name="who" value="{{ mbr.who }}">
           <button class="link" type="submit">Remove</button>
         </form>{% endif %}</td>
     </tr>
@@ -168,6 +181,7 @@
     <button class="primary" type="submit">Share</button>
   </form>
   <p class="help">Viewers can open the app and reports. Co-owners can also run jobs, edit schedules and secrets, and share{% if can_deploy %}; with the publisher role they can deploy too{% endif %}.
+    {% if public_site_url and p.internet %}To add someone from the internet, pick them from the search (marked "internet") or type <code>extern:</code> followed by their e-mail address; they can only be viewers.{% endif %}
     {% if realm_search is sameas false %}Searching the Keycloak realm isn't available (the client's service account needs the role <code>view-users</code>); type the exact username or e-mail.{% endif %}</p>
 
   {% if role == "admin" %}

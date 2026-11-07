@@ -42,6 +42,8 @@ templates.env.globals["describe"] = schedules.describe
 
 
 def render(request: Request, name: str, status_code: int = 200, **ctx):
+    from app.site import PUBLIC, site_of
     ctx.setdefault("user", getattr(request.state, "user", None))
     ctx["csrf"] = csrf_token(request)
+    ctx["public_site"] = site_of(request) == PUBLIC
     return templates.TemplateResponse(request, name, ctx, status_code=status_code)

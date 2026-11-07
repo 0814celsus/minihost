@@ -160,7 +160,8 @@ def project_page(request: Request, name: str, share_error: str = "", shared: str
                   role=access.project_role(db, user, p), can_deploy=access.can_deploy(db, user, p),
                   can_delete=access.can_delete(db, user, p), members=sharing.members(db, p),
                   share_error=share_error, shared=shared, all_users=all_users,
-                  realm_search=directory.status()["realm_search"])
+                  realm_search=directory.status()["realm_search"],
+                  public_site_url=get_settings().public_site_url if get_settings().public_site_enabled else None)
 
 
 def report_row(p: Project, j: Job) -> dict:
@@ -268,9 +269,9 @@ def _shared_back(name: str, **params) -> RedirectResponse:
 def share_search(request: Request, name: str, q: str = "", user: User = USER, db: Session = DB):
     """<option>s for the share box's datalist."""
     p = _project(db, user, name)
-    taken = {m["username"].lower() for m in sharing.members(db, p)}
-    people, realm = directory.search(db, q)
-    return render(request, "_share_options.html", people=[x for x in people if x["username"].lower() not in taken],
+    taken = {m["who"].lower() for m in sharing.members(db, p)}
+    people, realm = directory.search(db, q, include_extern=p.internet and get_settings().public_site_enabled)
+    return render(request, "_share_options.html", people=[x for x in people if x["who"].lower() not in taken],
                   realm=realm)
 
 
@@ -297,6 +298,19 @@ def set_visibility(name: str, visibility: str = Form(...), user: User = USER, db
     if visibility not in ("all_users", "restricted"):
         raise HTTPException(400, "Invalid visibility")
     p.visibility = visibility
+    return _shared_back(name)
+
+
+@router.post("/projects/{name}/internet")
+def set_internet(name: str, internet: str = Form(""), user: User = USER, db: Session = DB):
+    """Admins only: make the project reachable on the public site. Switching it off
+    keeps the shares of people from the internet but locks them out."""
+    p = _project(db, user, name)
+    if not user.is_admin:
+        raise HTTPException(403, "Only admins can make a project reachable from the internet.")
+    if not get_settings().public_site_enabled:
+        raise HTTPException(400, "The public site isn't configured.")
+    p.internet = internet == "on"
     return _shared_back(name)
 
 

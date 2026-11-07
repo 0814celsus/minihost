@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.models import User
+from app.site import EXTERN, INTERNAL, PUBLIC, site_of
 
 SESSION_COOKIE = "platform_session"
 # Remembers that this browser logs in through single sign-on, so /login can go
@@ -46,6 +47,7 @@ def log_in(request: Request, user: User, via: str = "local", id_token: str | Non
     request.session["sv"] = user.session_version
     request.session["csrf"] = secrets.token_urlsafe(24)
     request.session["via"] = via
+    request.session["site"] = site_of(request)
     if id_token:
         request.session["idt"] = id_token  # for logging out at the provider too
     if max_age_seconds:
@@ -78,8 +80,21 @@ def user_from_session(session: dict, db: Session) -> User | None:
     return user
 
 
+def belongs_to_site(request: Request, user: User) -> bool:
+    """A session only works on the site it was created on, and people from the
+    public site's realm only ever on the public site (and everyone else only on
+    the internal one). Session cookies are per host anyway; this also covers a
+    cookie copied from one host to the other."""
+    site = site_of(request)
+    if request.session.get("site", INTERNAL) != site:
+        return False
+    return (user.auth_source == EXTERN) == (site == PUBLIC)
+
+
 def current_user(request: Request, db: Session = Depends(get_db, scope="function")) -> User | None:
     user = user_from_session(request.session, db)
+    if user is not None and not belongs_to_site(request, user):
+        user = None
     request.state.user = UserView(user.id, user.username, user.is_admin) if user else None
     return user
 

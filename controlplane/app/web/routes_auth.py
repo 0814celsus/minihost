@@ -22,6 +22,7 @@ from app.config import get_settings
 from app.db import get_db, session_scope, utcnow
 from app.models import ApiToken, User
 from app.runtime import apps
+from app.site import PUBLIC, site_of
 from app.web.templating import render
 
 log = logging.getLogger(__name__)
@@ -36,12 +37,19 @@ def safe_next(next_url: str | None) -> str:
 
 
 def public_base(request: Request) -> str:
-    return (get_settings().public_url or str(request.base_url)).rstrip("/")
+    """Base URL for redirects back to us, on the site the request came in on."""
+    s = get_settings()
+    if site_of(request) == PUBLIC:
+        return s.public_site_url.rstrip("/")
+    return (s.public_url or str(request.base_url)).rstrip("/")
 
 
-def local_login_mode() -> str:
+def local_login_mode(request: Request | None = None) -> str:
     """Restricting local logins only applies while single sign-on is configured,
-    so a missing OIDC setting can never lock everyone out."""
+    so a missing OIDC setting can never lock everyone out. The public site never
+    offers local accounts."""
+    if request is not None and site_of(request) == PUBLIC:
+        return "off"
     s = get_settings()
     return s.local_login if s.oidc_enabled else "all"
 
@@ -54,10 +62,12 @@ def local_login_allowed(user: User) -> bool:
 def _login_page(request: Request, next_url: str, error: str | None = None, status_code: int = 200,
                 show_local: bool = False):
     s = get_settings()
+    site = site_of(request)
+    sso = oidc.provider(site).enabled
     return render(request, "login.html", status_code=status_code, next=next_url, error=error,
-                  oidc_enabled=s.oidc_enabled, oidc_label=s.oidc_button_label,
-                  local_enabled=local_login_mode() != "off",
-                  local_open=show_local or not s.oidc_enabled)
+                  oidc_enabled=sso, oidc_label="Log in" if site == PUBLIC else s.oidc_button_label,
+                  local_enabled=local_login_mode(request) != "off",
+                  local_open=show_local or not sso)
 
 
 @router.get("/login")
@@ -65,8 +75,7 @@ def login_form(request: Request, next: str = "/", local: bool = False, logged_ou
                user: User | None = Depends(current_user)):
     if user is not None:
         return RedirectResponse(safe_next(next), status_code=303)
-    s = get_settings()
-    if (s.oidc_enabled and request.cookies.get(LOGIN_HINT_COOKIE) == "oidc"
+    if (oidc.provider(site_of(request)).enabled and request.cookies.get(LOGIN_HINT_COOKIE) == "oidc"
             and not local and not logged_out):
         # this browser uses single sign-on: skip the login page
         return RedirectResponse("/auth/oidc/login?next=" + quote(safe_next(next), safe=""), status_code=303)
@@ -76,6 +85,8 @@ def login_form(request: Request, next: str = "/", local: bool = False, logged_ou
 @router.post("/login", dependencies=[Depends(verify_csrf)])
 def login(request: Request, username: str = Form(...), password: str = Form(...),
           next: str = Form("/"), db: Session = Depends(get_db, scope="function")):
+    if site_of(request) == PUBLIC:
+        raise HTTPException(404, "Not found")
     user = db.scalar(select(User).where(User.username == username.strip()))
     ok = verify_password(user.password_hash if user else DUMMY_HASH, password) and user is not None
     if not ok:
@@ -91,39 +102,43 @@ def login(request: Request, username: str = Form(...), password: str = Form(...)
 
 @router.get("/auth/oidc/login")
 async def oidc_login(request: Request, next: str = "/"):
-    if not get_settings().oidc_enabled:
+    site = site_of(request)
+    if not oidc.provider(site).enabled:
         raise HTTPException(404, "Single sign-on is not configured")
     request.session["oidc_next"] = safe_next(next)
     try:
-        return await oidc.client().authorize_redirect(request, public_base(request) + "/auth/oidc/callback")
+        return await oidc.client(site).authorize_redirect(request, public_base(request) + "/auth/oidc/callback")
     except (httpx.HTTPError, ValueError) as e:
         log.warning("OIDC provider unreachable: %s", e)
+        hint = "" if site == PUBLIC else ", or use a local account"
         return _login_page(request, safe_next(next), "The single sign-on server can't be reached right "
-                           "now. Try again later, or use a local account.", 502, show_local=True)
+                           f"now. Try again later{hint}.", 502, show_local=True)
 
 
 @router.get("/auth/oidc/callback")
 async def oidc_callback(request: Request):
     s = get_settings()
-    if not s.oidc_enabled:
+    site = site_of(request)
+    prov = oidc.provider(site)
+    if not prov.enabled:
         raise HTTPException(404, "Single sign-on is not configured")
     next_url = safe_next(request.session.get("oidc_next"))
     try:
-        token = await oidc.client().authorize_access_token(request)
+        token = await oidc.client(site).authorize_access_token(request)
     except OAuthError as e:
         log.info("OIDC login failed: %s %s", e.error, e.description)
         return _login_page(request, next_url, f"Single sign-on failed: {e.description or e.error}", 400)
     except httpx.HTTPError as e:
         log.warning("OIDC token request failed: %s", e)
         return _login_page(request, next_url, "The single sign-on server can't be reached right now.", 502)
-    roles = oidc.roles_and_groups(token, s.oidc_client_id)
+    roles = oidc.roles_and_groups(token, prov.client_id)
     try:
         with session_scope() as db:
-            user = oidc.provision(db, token.get("userinfo") or {}, roles)
+            user = oidc.provision(db, token.get("userinfo") or {}, roles, site)
     except oidc.ProvisioningError as e:
         return _login_page(request, next_url, str(e), 403)
     log_in(request, user, via="oidc", id_token=token.get("id_token"),
-           max_age_seconds=s.oidc_session_hours * 3600)
+           max_age_seconds=prov.session_hours * 3600)
     response = RedirectResponse(next_url, status_code=303)
     response.set_cookie(LOGIN_HINT_COOKIE, "oidc", max_age=365 * 86400, httponly=True,
                         samesite="lax", secure=s.cookie_secure)
@@ -132,18 +147,19 @@ async def oidc_callback(request: Request):
 
 @router.post("/logout", dependencies=[Depends(verify_csrf)])
 async def logout(request: Request):
-    s = get_settings()
+    site = site_of(request)
+    prov = oidc.provider(site)
     via, id_token = request.session.get("via"), request.session.get("idt")
     log_out(request)
     done = "/login?logged_out=1"
-    if via == "oidc" and s.oidc_enabled:
+    if via == "oidc" and prov.enabled:
         # end the Keycloak session too, otherwise the next visit logs straight back in
         try:
-            end = (await oidc.client().load_server_metadata()).get("end_session_endpoint")
+            end = (await oidc.client(site).load_server_metadata()).get("end_session_endpoint")
         except (httpx.HTTPError, ValueError):
             end = None
         if end:
-            params = {"client_id": s.oidc_client_id, "post_logout_redirect_uri": public_base(request) + done}
+            params = {"client_id": prov.client_id, "post_logout_redirect_uri": public_base(request) + done}
             if id_token:
                 params["id_token_hint"] = id_token
             return RedirectResponse(f"{end}?{urlencode(params)}", status_code=303)
@@ -213,7 +229,7 @@ def forward_auth(request: Request, user: User | None = Depends(current_user),
     """Traefik forwardAuth: decides access to /apps/<p>/ and /docs/<p>/."""
     uri = request.headers.get("x-forwarded-uri", "")
     wants_html = "text/html" in request.headers.get("accept", "")
-    d = decide(db, user, uri, wants_html)
+    d = decide(db, user, uri, wants_html, site_of(request))
     if d.status == 200:
         if d.kind == "apps":
             apps.record_request(d.project)

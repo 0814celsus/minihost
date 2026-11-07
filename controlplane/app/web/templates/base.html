@@ -14,10 +14,10 @@
     <a class="brand" href="/">miniHost</a>
     <nav>
       <a href="/" {% if request.url.path == "/" %}class="on"{% endif %}>Projects</a>
-      {% if user.is_admin %}<a href="/users" {% if request.url.path.startswith("/users") %}class="on"{% endif %}>Users</a>{% endif %}
+      {% if user.is_admin and not public_site %}<a href="/users" {% if request.url.path.startswith("/users") %}class="on"{% endif %}>Users</a>{% endif %}
     </nav>
     <div class="who">
-      <a href="/account">{{ user.username }}</a>
+      {% if public_site %}<span>{{ user.username }}</span>{% else %}<a href="/account">{{ user.username }}</a>{% endif %}
       <form class="inline" method="post" action="/logout">
         <input type="hidden" name="csrf" value="{{ csrf }}">
         <button class="link" type="submit">Log out</button>

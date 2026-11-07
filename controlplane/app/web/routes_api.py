@@ -22,7 +22,8 @@ projects; creating projects and deploying need the publisher (or admin) role.
     PUT    /api/v1/projects/{name}/secrets/{key}     {value}
     DELETE /api/v1/projects/{name}/secrets/{key}
     GET    /api/v1/projects/{name}/sharing           owner, co-owners, viewers, pending invites
-    PUT    /api/v1/projects/{name}/access/{who}      {role: viewer|coowner}; unknown people are invited
+    PUT    /api/v1/projects/{name}/access/{who}      {role: viewer|coowner}; unknown people are invited;
+                                                      who = extern:<e-mail> for people from the internet
     DELETE /api/v1/projects/{name}/access/{who}
     PUT    /api/v1/jobs/{job_id}/schedule            {frequency, start, hour, minute?, timezone?, weekdays?, month_day?}
     DELETE /api/v1/jobs/{job_id}/schedule            a job falls back to its platform.toml cron
@@ -344,7 +345,7 @@ def delete_secret(name: str, key: str, db: Session = DB, user: User = USER):
 @router.get("/projects/{name}/sharing")
 def get_sharing(name: str, db: Session = DB, user: User = USER):
     p = _get_project(db, user, name)
-    return {"visibility": p.visibility, "members": sharing.members(db, p)}
+    return {"visibility": p.visibility, "internet": p.internet, "members": sharing.members(db, p)}
 
 
 @router.put("/projects/{name}/access/{who}")

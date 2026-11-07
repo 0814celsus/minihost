@@ -189,6 +189,52 @@ Without it, owners type the exact username or e-mail, and the project page says 
 - **Passwords:** single sign-on users have no miniHost password. Password resets and the admin toggle don't apply to them.
 - **Break-glass:** keep at least one local admin, so you can still get in if Keycloak is down. Local login is restricted (`PLATFORM_LOCAL_LOGIN`) only while single sign-on is configured, so a broken OIDC setup can't lock you out.
 
+## Public site (people from the internet)
+
+miniHost can answer on a second host name for people outside your network, e.g.
+`https://portal.example.org`. It is meant to sit behind a reverse proxy that exposes
+only that host name to the internet. The public site:
+
+- **logs people in through its own OIDC issuer**, normally a separate Keycloak realm. Those
+  people become users with the login type "internet". They are always viewers: roles or
+  groups in their token are ignored, and they can't be co-owners.
+- **serves only what a viewer needs:** the project list, `/apps/<p>/`, `/docs/<p>/`,
+  `/reports/<p>`, the app status/start calls, login and logout. Everything else (admin
+  pages, project settings, the API, webhooks, the local password login) answers 404. Let
+  the reverse proxy allow the same paths, so there are two layers.
+- **only shows projects an admin has switched on.** On the project page, the Sharing card
+  has a checkbox "Reachable from the internet" (admins only). Without it, people from the
+  internet can neither be added nor open the project. Switching it off keeps their shares
+  but locks them out.
+- **needs an explicit share per person.** "Every logged-in user" never includes people from
+  the internet. Add them on the Sharing card by picking a search result marked "internet", or
+  by typing `extern:` followed by their e-mail address (`extern:ann@example.org`; the API
+  uses the same form in `PUT /api/v1/projects/<p>/access/<who>`). Someone who hasn't logged
+  in yet gets an invite. It is claimed only by a person from the internet whose e-mail
+  address Keycloak has verified. An internal account with the same e-mail address is a
+  different person and never gets that share (and vice versa).
+- **keeps sessions apart:** a session belongs to the site it was created on, and people
+  from the internet can only use the public site. Sessions there last
+  `PLATFORM_PUBLIC_OIDC_SESSION_HOURS` (2 by default).
+
+Configuration:
+```
+PLATFORM_PUBLIC_SITE_URL=https://portal.example.org
+PLATFORM_PUBLIC_OIDC_ISSUER=https://sso.example.org/realms/extern
+PLATFORM_PUBLIC_OIDC_CLIENT_ID=minihost
+PLATFORM_PUBLIC_OIDC_CLIENT_SECRET=<secret of that client>
+# optional: the realm's admin API for the sharing search, if the public Keycloak
+# host name doesn't serve /admin (the service account needs view-users)
+PLATFORM_PUBLIC_OIDC_ADMIN_URL=https://keycloak.internal:8443/admin/realms/extern
+```
+The Keycloak client needs the redirect URI `<public site>/auth/oidc/callback` and the
+post-logout redirect URI `<public site>/login*`. The control plane must be able to reach the
+issuer URL itself (discovery, token endpoint).
+
+Every app shared this way receives the person's e-mail address in `X-Platform-User`. If the
+app shows personal data, it has to filter on that header and show nothing to an unknown or
+empty user. Reports under `/docs/<p>/` are the same for every viewer.
+
 ## Configuration (`.env`)
 
 | Variable | Default | |
@@ -212,6 +258,10 @@ Without it, owners type the exact username or e-mail, and the project page says 
 | `PLATFORM_OIDC_SESSION_HOURS` | `12` | how long a single sign-on session lasts before Keycloak is asked again |
 | `PLATFORM_LOCAL_LOGIN` | `all` | `all`, `admins` or `off`; applies only while single sign-on is configured |
 | `PLATFORM_PUBLIC_URL` | – | the URL users open, if it differs from the `Host` header the platform sees |
+| `PLATFORM_PUBLIC_SITE_URL` | – | public site for people from the internet; off while it or the issuer is unset |
+| `PLATFORM_PUBLIC_OIDC_ISSUER`, `_CLIENT_ID`, `_CLIENT_SECRET` | –, `minihost`, – | the public site's own OIDC client |
+| `PLATFORM_PUBLIC_OIDC_ADMIN_URL` | derived from the issuer | admin REST API of the public realm, for the sharing search |
+| `PLATFORM_PUBLIC_OIDC_SESSION_HOURS` | `2` | session length on the public site |
 | `PLATFORM_SMTP_*`, `PLATFORM_NOTIFY_EMAIL` | – | e-mail on failed jobs and deployments |
 
 Apply changes with `docker compose up -d`.

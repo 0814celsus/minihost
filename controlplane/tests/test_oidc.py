@@ -97,7 +97,7 @@ def test_login_page_offers_sso(client, oidc_on):
 
 def test_callback_logs_in_and_remembers_sso(client, oidc_on, monkeypatch):
     fake = FakeProvider(token_for(roles=["platform-admin"]))
-    monkeypatch.setattr(oidc, "client", lambda: fake)
+    monkeypatch.setattr(oidc, "client", lambda site="internal": fake)
     r = client.get("/auth/oidc/login?next=/users", follow_redirects=False)
     assert r.status_code == 302 and fake.redirect_uri == "http://testserver/auth/oidc/callback"
     r = client.get("/auth/oidc/callback?code=abc&state=x", follow_redirects=False)
@@ -118,7 +118,7 @@ def test_callback_logs_in_and_remembers_sso(client, oidc_on, monkeypatch):
 
 
 def test_viewer_from_keycloak_cannot_open_admin_pages(client, oidc_on, monkeypatch):
-    monkeypatch.setattr(oidc, "client", lambda: FakeProvider(token_for(username="bob")))
+    monkeypatch.setattr(oidc, "client", lambda site="internal": FakeProvider(token_for(username="bob")))
     client.get("/auth/oidc/login")
     client.get("/auth/oidc/callback?code=abc&state=x")
     assert client.get("/").status_code == 200
@@ -127,7 +127,7 @@ def test_viewer_from_keycloak_cannot_open_admin_pages(client, oidc_on, monkeypat
 
 def test_provider_error_shows_message(client, oidc_on, monkeypatch):
     from authlib.integrations.starlette_client import OAuthError
-    monkeypatch.setattr(oidc, "client", lambda: FakeProvider(
+    monkeypatch.setattr(oidc, "client", lambda site="internal": FakeProvider(
         error=OAuthError(error="access_denied", description="User cancelled")))
     r = client.get("/auth/oidc/callback?error=access_denied&state=x")
     assert r.status_code == 400 and "User cancelled" in r.text
@@ -135,7 +135,7 @@ def test_provider_error_shows_message(client, oidc_on, monkeypatch):
 
 def test_name_clash_with_local_account_is_refused(client, oidc_on, monkeypatch):
     make_user("admin", admin=True)
-    monkeypatch.setattr(oidc, "client", lambda: FakeProvider(token_for(username="admin", roles=["platform-admin"])))
+    monkeypatch.setattr(oidc, "client", lambda site="internal": FakeProvider(token_for(username="admin", roles=["platform-admin"])))
     r = client.get("/auth/oidc/callback?code=abc&state=x")
     assert r.status_code == 403 and "local account" in r.text
     assert client.get("/users", headers={"Accept": "text/html"}, follow_redirects=False).status_code == 303
@@ -143,7 +143,7 @@ def test_name_clash_with_local_account_is_refused(client, oidc_on, monkeypatch):
 
 def test_sso_session_expires(client, oidc_on, monkeypatch):
     import time
-    monkeypatch.setattr(oidc, "client", lambda: FakeProvider(token_for()))
+    monkeypatch.setattr(oidc, "client", lambda site="internal": FakeProvider(token_for()))
     client.get("/auth/oidc/callback?code=abc&state=x")
     assert client.get("/").status_code == 200
     real = time.time

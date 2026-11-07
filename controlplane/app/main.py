@@ -7,16 +7,18 @@ from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.responses import JSONResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import select
 from starlette.exceptions import HTTPException
 from starlette.middleware.sessions import SessionMiddleware
+from starlette.requests import HTTPConnection
 
 from app.auth.sessions import SESSION_COOKIE, LoginRequired, login_redirect_url
 from app.config import get_settings
 from app.db import init_engine, run_migrations, session_scope, utcnow
 from app.models import Deployment
+from app.site import PUBLIC, public_route_allowed, site_of
 from app.web import routes_api, routes_auth, routes_content, routes_projects, routes_users
 from app.web.templating import render
 
@@ -42,6 +44,26 @@ def _startup() -> None:
     ])
 
 
+class PublicSiteRoutes:
+    """On the public site, answer 404 for everything a viewer doesn't need: no admin
+    pages, API, webhooks or local password login (app/site.py has the list)."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] in ("http", "websocket"):
+            conn = HTTPConnection(scope)
+            method = scope.get("method", "GET")
+            if site_of(conn) == PUBLIC and not public_route_allowed(method, conn.url.path):
+                if scope["type"] == "websocket":
+                    await send({"type": "websocket.close", "code": 1008})
+                    return
+                await PlainTextResponse("Not found", status_code=404)(scope, receive, send)
+                return
+        await self.app(scope, receive, send)
+
+
 def create_app(background: bool = True) -> FastAPI:
     s = get_settings()
 
@@ -61,6 +83,7 @@ def create_app(background: bool = True) -> FastAPI:
     app.add_middleware(SessionMiddleware, secret_key=s.secret_key, session_cookie=SESSION_COOKIE,
                        max_age=s.session_max_age_days * 86400, same_site="lax",
                        https_only=s.cookie_secure)
+    app.add_middleware(PublicSiteRoutes)  # outermost: runs before the session is read
     app.mount("/static", StaticFiles(directory=Path(__file__).parent / "web" / "static"), name="static")
 
     @app.get("/healthz", include_in_schema=False)

@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.auth.sessions import login_redirect_url
 from app.models import Project, ProjectAccess, User
+from app.site import EXTERN, INTERNAL, PUBLIC
 
 _CONTENT_PATH_RE = re.compile(r"^/(apps|docs)/([^/?#]+)")
 # Path tricks that could make the checked project differ from the served one.
@@ -15,9 +16,17 @@ _SUSPICIOUS_RE = re.compile(r"(^|/)\.\.?(/|$|\?)|%2e|%2f|%5c|\\", re.IGNORECASE)
 
 
 def project_role(db: Session, user: User | None, project: Project) -> str | None:
-    """'admin' | 'owner' | 'coowner' | 'viewer' | None (no access)."""
+    """'admin' | 'owner' | 'coowner' | 'viewer' | None (no access).
+
+    People from the public site are at most viewers, need an explicit share and
+    a project that is switched on for the internet.
+    """
     if user is None:
         return None
+    if user.auth_source == EXTERN:
+        if not project.internet:
+            return None
+        return "viewer" if db.get(ProjectAccess, (user.id, project.id)) is not None else None
     if user.is_admin:
         return "admin"
     if project.owner_id == user.id:
@@ -52,9 +61,9 @@ def can_create(user: User | None) -> bool:
     return bool(user and (user.is_admin or user.is_publisher))
 
 
-def visible_projects(db: Session, user: User) -> list[Project]:
+def visible_projects(db: Session, user: User, site: str = INTERNAL) -> list[Project]:
     projects = db.scalars(select(Project).order_by(Project.name)).all()
-    return [p for p in projects if can_view(db, user, p)]
+    return [p for p in projects if can_view(db, user, p) and (site != PUBLIC or p.internet)]
 
 
 def parse_content_path(uri: str) -> tuple[str, str] | None:
@@ -74,10 +83,11 @@ class Decision:
     project: str | None = None
 
 
-def decide(db: Session, user: User | None, uri: str, wants_html: bool) -> Decision:
+def decide(db: Session, user: User | None, uri: str, wants_html: bool, site: str = INTERNAL) -> Decision:
     """Decide whether a request for `uri` (from X-Forwarded-Uri) may pass.
 
     Unknown paths are denied, so a misconfigured route can never become public.
+    On the public site the project must also be switched on for the internet.
     """
     parsed = parse_content_path(uri)
     if parsed is None:
@@ -90,6 +100,6 @@ def decide(db: Session, user: User | None, uri: str, wants_html: bool) -> Decisi
     project = db.scalar(select(Project).where(Project.name == name))
     if project is None:
         return Decision(404 if user.is_admin else 403)
-    if not can_view(db, user, project):
+    if not can_view(db, user, project) or (site == PUBLIC and not project.internet):
         return Decision(403)
     return Decision(200, user=user.username, kind=kind, project=name)

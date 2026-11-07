@@ -19,8 +19,10 @@ class User(Base):
     is_admin: Mapped[bool] = mapped_column(Boolean, default=False)
     # may create projects and deploy the ones they own or co-own
     is_publisher: Mapped[bool] = mapped_column(Boolean, default=False)
-    auth_source: Mapped[str] = mapped_column(String(16), default="local")  # local | oidc
-    external_id: Mapped[str | None] = mapped_column(String(255), unique=True, nullable=True)  # OIDC "sub"
+    # local | oidc | extern (logged in on the public site, see app/site.py)
+    auth_source: Mapped[str] = mapped_column(String(16), default="local")
+    # OIDC "sub"; "<issuer>#<sub>" for extern users, so the two realms never mix
+    external_id: Mapped[str | None] = mapped_column(String(255), unique=True, nullable=True)
     email: Mapped[str | None] = mapped_column(String(255), nullable=True)
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     # Bumped on password change so existing sessions are invalidated.
@@ -45,6 +47,9 @@ class Project(Base):
     ssh_key_enc: Mapped[str | None] = mapped_column(Text, nullable=True)
     # "all_users": every logged-in user; "restricted": admins + explicit grants
     visibility: Mapped[str] = mapped_column(String(16), default="restricted")
+    # Reachable on the public site (admins only). Without it, people from the
+    # internet can neither be invited nor open the project, even with a share.
+    internet: Mapped[bool] = mapped_column(Boolean, default=False)
     webhook_secret: Mapped[str] = mapped_column(String(64))
     poll_interval_minutes: Mapped[int | None] = mapped_column(Integer, nullable=True)
     last_polled_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
@@ -90,7 +95,9 @@ class ProjectAccess(Base):
 
 class ProjectInvite(Base):
     """Sharing with someone who hasn't logged in yet; becomes a ProjectAccess at their
-    first login (matched on username or e-mail, case-insensitive)."""
+    first login (matched on username or e-mail, case-insensitive). Invites for
+    people from the internet (audience "extern") are only claimed by extern users
+    with a verified e-mail address, internal ones only by everyone else."""
     __tablename__ = "project_invites"
     __table_args__ = (UniqueConstraint("project_id", "username"),)
 
@@ -98,6 +105,7 @@ class ProjectInvite(Base):
     project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
     username: Mapped[str] = mapped_column(String(255))  # lower-case username or e-mail
     role: Mapped[str] = mapped_column(String(16), default="viewer")
+    audience: Mapped[str] = mapped_column(String(16), default="internal")  # internal | extern
     invited_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 

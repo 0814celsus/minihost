@@ -15,7 +15,8 @@ Publishers can create projects and deploy the ones they own.
       <td><strong>{{ u.username }}</strong>{% if u.id == user.id %} <span class="muted small">(you)</span>{% endif %}
         {% if u.email %}<br><span class="small muted">{{ u.email }}</span>{% endif %}</td>
       <td>{{ "admin" if u.is_admin else ("publisher" if u.is_publisher else "viewer") }}
-        {% if u.is_external %}<br><span class="small muted">set in Keycloak</span>
+        {% if u.auth_source == "extern" %}<br><span class="small muted">people from the internet are always viewers</span>
+        {% elif u.is_external %}<br><span class="small muted">set in Keycloak</span>
         {% else %}
           {% if u.id != user.id %}<br>{{ m.post_button("/users/%d/admin" % u.id, "remove admin" if u.is_admin else "make admin", "link") }}{% endif %}
           {% if not u.is_admin %}<br>{{ m.post_button("/users/%d/publisher" % u.id, "remove publisher" if u.is_publisher else "make publisher", "link") }}{% endif %}
@@ -23,7 +24,7 @@ Publishers can create projects and deploy the ones they own.
       <td class="small">{% if u.is_admin %}all projects{% else %}{{ grants.get(u.id, []) | join(", ") or "shared projects only" }}{% endif %}</td>
       <td>
         {% if u.is_external %}
-        <span class="small">single sign-on</span><br><span class="small muted">last login {{ u.last_login_at | ago }}</span>
+        <span class="small">{% if u.auth_source == "extern" %}internet (public site){% else %}single sign-on{% endif %}</span><br><span class="small muted">last login {{ u.last_login_at | ago }}</span>
         {% else %}
         <span class="small">local password</span>
         <form class="row" method="post" action="/users/{{ u.id }}/password">

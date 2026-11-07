@@ -16,14 +16,15 @@ from app.db import get_db
 from app.models import Project, User
 from app.projects import deploy
 from app.runtime import apps, reports
+from app.site import INTERNAL, PUBLIC, site_of
 from app.web.templating import render
 
 router = APIRouter()
 
 
-def _project_for_viewer(db: Session, user: User, name: str) -> Project:
+def _project_for_viewer(db: Session, user: User, name: str, site: str = INTERNAL) -> Project:
     p = db.scalar(select(Project).where(Project.name == name))
-    if p is None or not can_view(db, user, p):
+    if p is None or not can_view(db, user, p) or (site == PUBLIC and not p.internet):
         # same answer for "missing" and "forbidden" so names don't leak
         raise HTTPException(404, "No such project")
     return p
@@ -32,7 +33,7 @@ def _project_for_viewer(db: Session, user: User, name: str) -> Project:
 @router.get("/")
 def portal(request: Request, user: User = Depends(require_user), db: Session = Depends(get_db, scope="function")):
     cards = []
-    for p in visible_projects(db, user):
+    for p in visible_projects(db, user, site_of(request)):
         m = p.manifest or {}
         cards.append({
             "project": p,
@@ -51,7 +52,7 @@ def reports_page(request: Request, name: str, user: User = Depends(require_user)
                  db: Session = Depends(get_db, scope="function")):
     """Viewer page: every report of a project, its schedule and previous versions."""
     from app.web.routes_projects import report_row
-    p = _project_for_viewer(db, user, name)
+    p = _project_for_viewer(db, user, name, site_of(request))
     manage = can_manage(db, user, p)
     rows = [report_row(p, j) for j in p.jobs if j.is_report and not (j.doc is None and not manage)]
     return render(request, "reports.html", p=p, rows=rows, manage=manage)
@@ -68,7 +69,7 @@ def activator(request: Request, name: str, path: str, user: User | None = Depend
     """Reached only while Traefik has no healthy route to the app container."""
     if user is None:
         raise LoginRequired(request.url.path)
-    p = _project_for_viewer(db, user, name)
+    p = _project_for_viewer(db, user, name, site_of(request))
     if request.method != "GET" or request.headers.get("upgrade", "").lower() == "websocket":
         return JSONResponse({"state": "stopped"}, status_code=503)
     try:
@@ -84,8 +85,9 @@ def activator(request: Request, name: str, path: str, user: User | None = Depend
 
 
 @router.get("/api/apps/{name}/status")
-def app_status(name: str, user: User = Depends(require_user), db: Session = Depends(get_db, scope="function")):
-    p = _project_for_viewer(db, user, name)
+def app_status(request: Request, name: str, user: User = Depends(require_user),
+               db: Session = Depends(get_db, scope="function")):
+    p = _project_for_viewer(db, user, name, site_of(request))
     try:
         state, error = apps.status(name)
     except apps.AppNotAvailable:
@@ -94,8 +96,9 @@ def app_status(name: str, user: User = Depends(require_user), db: Session = Depe
 
 
 @router.post("/api/apps/{name}/start", dependencies=[Depends(verify_csrf)])
-def app_start(name: str, user: User = Depends(require_user), db: Session = Depends(get_db, scope="function")):
-    _project_for_viewer(db, user, name)
+def app_start(request: Request, name: str, user: User = Depends(require_user),
+              db: Session = Depends(get_db, scope="function")):
+    _project_for_viewer(db, user, name, site_of(request))
     try:
         return {"state": apps.ensure_running(name)}
     except apps.AppNotAvailable:

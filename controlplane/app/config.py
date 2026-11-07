@@ -2,6 +2,7 @@
 
 from functools import lru_cache
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -32,6 +33,20 @@ class Settings(BaseSettings):
     oidc_session_hours: int = 12            # then re-checked with the provider
     # Local username/password accounts: "all", "admins" (break-glass only) or "off"
     local_login: str = "all"
+
+    # Public site for people outside the LAN (off unless both URL and issuer are set).
+    # It answers on its own host name, logs people in through a second OIDC issuer
+    # (a separate Keycloak realm), serves only the viewer routes and only projects
+    # that an admin has switched on for the internet. See app/site.py.
+    public_site_url: str | None = None          # e.g. https://portal.example.org
+    public_oidc_issuer: str | None = None       # e.g. https://sso.example.org/realms/extern
+    public_oidc_client_id: str = "minihost"
+    public_oidc_client_secret: str | None = None
+    # The realm's admin REST API, for finding people to share with. A public
+    # Keycloak host name usually doesn't serve /admin, so this can point at
+    # Keycloak directly, e.g. https://kc.internal:8443/admin/realms/extern
+    public_oidc_admin_url: str | None = None
+    public_oidc_session_hours: int = 2
 
     docker_network: str = "platform"
     image_prefix: str = "platform"
@@ -65,6 +80,17 @@ class Settings(BaseSettings):
     @property
     def oidc_enabled(self) -> bool:
         return bool(self.oidc_issuer)
+
+    @property
+    def public_site_enabled(self) -> bool:
+        return bool(self.public_site_url and self.public_oidc_issuer)
+
+    @property
+    def public_site_host(self) -> str | None:
+        """Lower-case host name of the public site, or None when it is off."""
+        if not self.public_site_enabled:
+            return None
+        return (urlsplit(self.public_site_url).hostname or "").lower() or None
 
     @property
     def db_path(self) -> Path:

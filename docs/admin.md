@@ -231,9 +231,9 @@ The Keycloak client needs the redirect URI `<public site>/auth/oidc/callback` an
 post-logout redirect URI `<public site>/login*`. The control plane must be able to reach the
 issuer URL itself (discovery, token endpoint).
 
-Every app shared this way receives the person's e-mail address in `X-Platform-User`. If the
-app shows personal data, it has to filter on that header and show nothing to an unknown or
-empty user. Reports under `/docs/<p>/` are the same for every viewer.
+Every app shared this way receives the person's e-mail address in `X-Platform-User` (and in
+`X-Platform-Email`, which internal users get too). If the app shows personal data, it has to
+filter on that header and show nothing to an unknown or empty user. Reports under `/docs/<p>/` are the same for every viewer.
 
 ## Configuration (`.env`)
 

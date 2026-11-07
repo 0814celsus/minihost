@@ -88,10 +88,13 @@ What every container of a project gets:
 - the `[env]` variables, plus the project's **secrets**. Secrets are set in the UI and stored encrypted.
 - `PLATFORM_PROJECT`, the project name
 
-Apps also receive the logged-in user's name in the `X-Platform-User` request header:
+Apps also receive the logged-in user's name in the `X-Platform-User` request header, and their
+e-mail address in `X-Platform-Email` (empty if the account has none):
 
-- R: `session$request$HTTP_X_PLATFORM_USER`
-- Python: `session.http_conn.headers["x-platform-user"]`
+- R: `session$request$HTTP_X_PLATFORM_USER`, `session$request$HTTP_X_PLATFORM_EMAIL`
+- Python: `session.http_conn.headers["x-platform-user"]`, `session.http_conn.headers["x-platform-email"]`
+
+People who log in on the public site are named by their e-mail address in `X-Platform-User`.
 
 Apps are served under `/apps/<project>/`, so use relative URLs. Shiny does this by default.
 

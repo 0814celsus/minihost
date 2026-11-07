@@ -1,7 +1,8 @@
 http:
   middlewares:
     # Every /apps/<p>/ and /docs/<p>/ request is checked by the control plane.
-    # On success the user name is passed to the app as X-Platform-User.
+    # On success the user name is passed to the app as X-Platform-User and the
+    # e-mail address (empty if unknown) as X-Platform-Email.
     platform-auth:
       forwardAuth:
         address: "http://controlplane:8000/auth/verify"
@@ -9,6 +10,7 @@ http:
         maxResponseBodySize: 65536
         authResponseHeaders:
           - X-Platform-User
+          - X-Platform-Email
 
 tls:
   # certs/ is created by scripts/make-cert.sh (local CA) or holds a certificate

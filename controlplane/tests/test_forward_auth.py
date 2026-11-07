@@ -55,6 +55,19 @@ def test_viewer_with_grant_passes_with_user_header(client):
     assert r.status_code == 200 and r.headers["x-platform-user"] == "viewer"
 
 
+def test_email_header_is_always_sent(client):
+    from app.db import session_scope
+    from app.models import User
+    uid = make_user("viewer")
+    make_project("sales", grant_to=[uid])
+    login(client, "viewer")
+    # sent even when empty, so Traefik replaces a header the client may have set
+    assert verify(client, "/apps/sales/").headers["x-platform-email"] == ""
+    with session_scope() as s:
+        s.get(User, uid).email = "viewer@example.org"
+    assert verify(client, "/apps/sales/").headers["x-platform-email"] == "viewer@example.org"
+
+
 def test_all_users_visibility(client):
     make_user("viewer")
     make_project("public-ish", visibility="all_users")

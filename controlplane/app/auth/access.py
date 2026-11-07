@@ -79,6 +79,7 @@ class Decision:
     status: int
     location: str | None = None
     user: str | None = None
+    email: str | None = None
     kind: str | None = None
     project: str | None = None
 
@@ -102,4 +103,4 @@ def decide(db: Session, user: User | None, uri: str, wants_html: bool, site: str
         return Decision(404 if user.is_admin else 403)
     if not can_view(db, user, project) or (site == PUBLIC and not project.internet):
         return Decision(403)
-    return Decision(200, user=user.username, kind=kind, project=name)
+    return Decision(200, user=user.username, email=user.email or "", kind=kind, project=name)

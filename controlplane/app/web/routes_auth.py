@@ -233,7 +233,10 @@ def forward_auth(request: Request, user: User | None = Depends(current_user),
     if d.status == 200:
         if d.kind == "apps":
             apps.record_request(d.project)
-        return Response(status_code=200, headers={"X-Platform-User": d.user or ""})
+        # Both headers are always sent (possibly empty), so Traefik replaces
+        # whatever a client put there (authResponseHeaders in traefik/dynamic.yml).
+        return Response(status_code=200, headers={"X-Platform-User": d.user or "",
+                                                  "X-Platform-Email": d.email or ""})
     if d.status == 302:
         # Traefik resolves a relative Location against the auth server's URL,
         # so send the browser an absolute URL on the public host.

@@ -266,8 +266,10 @@ def _shared_back(name: str, **params) -> RedirectResponse:
 
 
 @router.get("/projects/{name}/share/search")
-def share_search(request: Request, name: str, q: str = "", user: User = USER, db: Session = DB):
-    """<option>s for the share box's datalist."""
+def share_search(request: Request, name: str, q: str = "", who: str = "", user: User = USER, db: Session = DB):
+    """<option>s for the share box's datalist. htmx sends the box's own value as
+    `who`; `q` is accepted too (API clients, older pages)."""
+    q = q or who
     p = _project(db, user, name)
     taken = {m["who"].lower() for m in sharing.members(db, p)}
     people, realm = directory.search(db, q, include_extern=p.internet and get_settings().public_site_enabled)

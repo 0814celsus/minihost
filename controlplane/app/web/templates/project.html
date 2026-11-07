@@ -172,7 +172,7 @@
     <input type="text" name="who" list="people" placeholder="Search name, username or e-mail" required
            autocomplete="off" style="flex: 2; min-width: 220px"
            hx-get="/projects/{{ p.name }}/share/search" hx-trigger="input changed delay:250ms"
-           hx-target="#people" hx-swap="outerHTML" hx-vals='js:{q: event.target.value}'>
+           hx-target="#people" hx-swap="outerHTML">
     <datalist id="people"></datalist>
     <select name="role" style="width:auto">
       <option value="viewer">Viewer</option>

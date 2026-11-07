@@ -172,6 +172,10 @@ def test_share_search_merges_realm_and_local(client, monkeypatch):
     pat, _ = as_user(client, "pat")
     html = pat.get("/projects/sales/share/search?q=an").text
     assert 'value="kc-anna"' in html and "Anna K" in html and 'value="vic"' not in html
+    # what htmx actually sends: the input's own name and value
+    assert 'value="kc-anna"' in pat.get("/projects/sales/share/search?who=an").text
+    # no JavaScript expression on the input (htmx 2.0.4 has no `event` there)
+    assert "hx-vals" not in pat.get("/projects/sales").text
 
 
 def test_admin_base_url():

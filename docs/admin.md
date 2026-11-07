@@ -293,6 +293,9 @@ Traefik serves HTTPS with the certificate in `certs/server.crt` and `certs/serve
 - **Back up:** `scripts/backup.sh` writes `/var/lib/platform/backups/platform-<time>.tar.gz`, containing a consistent SQLite snapshot plus `data/` and `sites/`. Schedule it with cron on the host and copy the tarballs and `.env` off the machine.
 - **Free disk space:** old project images are pruned automatically. The BuildKit cache is not, so run `docker builder prune --filter until=168h` now and then.
 - **Look at logs:** `docker compose logs -f controlplane`. Traefik's access log: `docker compose logs -f traefik`.
+- **Change `traefik/dynamic.yml`:** edit it in place. The file is bind-mounted on its own, so a
+  replaced file (new inode, e.g. after `scp` or `tar`) is invisible to Traefik's file watch; then run
+  `docker compose restart traefik`.
 
 ## Security notes
 

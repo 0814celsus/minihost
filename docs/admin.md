@@ -229,6 +229,7 @@ Traefik serves HTTPS with the certificate in `certs/server.crt` and `certs/serve
 **This host:** an nginx already serves `https://db-02.strigo.lab/` on port 443 (the "nisi-per-quack" site). miniHost therefore runs as follows:
 - **Address:** miniHost has its own name, **https://minihost.strigo.lab**, which needs a DNS A record pointing to 192.168.31.28.
 - **nginx:** the site file `/etc/nginx/sites-available/minihost` (linked in `sites-enabled`) forwards that name to Traefik on `127.0.0.1:8443`. It passes the websocket headers Shiny needs, and switches off buffering for live logs.
+- **Default site:** the quack site is marked `default_server` for port 443, so requests by IP or without a matching name (e.g. project containers calling `https://192.168.31.28/quack`) still reach Quack. Without that marker nginx falls back to the alphabetically first site, which is `minihost`.
 - **Certificate copy:** nginx uses a copy of the certificate in `/etc/nginx/ssl/minihost/`. After renewing, copy `certs/server.crt` and `certs/server.key` there again and run `sudo systemctl reload nginx`.
 - **.env:** `PLATFORM_HTTPS_PORT=8443`, `PLATFORM_HTTPS_BIND=127.0.0.1`, `PLATFORM_PUBLIC_URL=https://minihost.strigo.lab` and `PLATFORM_COOKIE_SECURE=true`.
 - **Keycloak:** the client's redirect URI is `https://minihost.strigo.lab/auth/oidc/callback`, and its post-logout URI is `https://minihost.strigo.lab/login*`.

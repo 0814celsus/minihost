@@ -88,32 +88,34 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 
 
 
-<section id="platform" class="level1">
-<h1>Platform</h1>
+<section id="minihost" class="level1">
+<h1>miniHost</h1>
 <p>Self-hosted hosting for Python and R projects on one machine:</p>
 <ul>
 <li><strong>Scheduled jobs</strong>: run scripts on a cron schedule or on demand, with logs, timeouts and run history.</li>
 <li><strong>Shiny apps</strong> (R and Python): each app starts on the first visit and stops when idle.</li>
-<li><strong>Quarto documents</strong>: rendered at deploy time and optionally re-rendered after a job refreshes the data.</li>
+<li><strong>Reports</strong> (Quarto, R Markdown, Jupyter, marimo): rendered at deploy time, re-rendered on a calendar schedule you set in the UI (daily, weekly on chosen weekdays, or monthly), with previous versions kept browsable.</li>
 </ul>
-<p>Each project is a Git repository with a <code>platform.toml</code> file at its root. You deploy a project from the web UI, from a webhook, or by having the platform poll the branch. Every project runs in its own Docker image. Users log in with local accounts, and admins grant viewers access per project.</p>
+<p>Each project is a Git repository with a <code>platform.toml</code> file at its root. You deploy a project from the web UI, from a webhook, or by having the platform poll the branch. Every project runs in its own Docker image. Users log in through Keycloak (single sign-on) or with local accounts. Publishers create and deploy their own projects and share them with others as viewers or co-owners.</p>
 <pre><code>Browser ──► Traefik :80 ──┬─► /           control plane (FastAPI + HTMX UI)
                           ├─► /apps/&lt;p&gt;/  app container   ┐ checked by the control plane
                           └─► /docs/&lt;p&gt;/  Caddy (static)  ┘ (forwardAuth)</code></pre>
 <p>See <a href="docs/admin.md">docs/admin.md</a> for how it works and how to operate it.</p>
+<p>Technical names still use <code>platform</code>: the <code>PLATFORM_*</code> settings, <code>/var/lib/platform</code>, the <code>platform.toml</code> manifest, Docker image and network names, and the <code>X-Platform-User</code> header. Renaming them would mean migrating data and changing deployed apps, so they stay.</p>
 <section id="install" class="level2">
 <h2 class="anchored" data-anchor-id="install">Install</h2>
 <p>You need Docker Engine with the compose plugin.</p>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode sh code-with-copy"><code class="sourceCode bash"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="ex">scripts/install.sh</span>            <span class="co"># creates .env and /var/lib/platform, builds base images, starts the stack</span></span>
 <span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="ex">docker</span> compose exec controlplane python <span class="at">-m</span> app.cli create-user <span class="op">&lt;</span>you<span class="op">&gt;</span> --admin</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Open <code>http://&lt;server&gt;/</code> and log in. The platform serves plain HTTP and is meant for a VPN or internal network (see “Security” in the admin docs).</p>
+<p>Open <code>https://&lt;server&gt;/</code> and log in. The install creates a local CA and certificate. Import <code>certs/minihost-ca.crt</code> into your browser, or see “HTTPS” in the admin docs for using your own certificate or putting miniHost behind an existing nginx (as on db-02: https://minihost.strigo.lab).</p>
+<p>To log in through Keycloak, follow “Single sign-on” in <a href="docs/admin.md#single-sign-on-keycloak">docs/admin.md</a>.</p>
 </section>
 <section id="add-a-project" class="level2">
 <h2 class="anchored" data-anchor-id="add-a-project">Add a project</h2>
 <ol type="1">
 <li>Add a <code>platform.toml</code> to your repository; the reference is below. Working examples are in <a href="examples/">examples/</a>.</li>
 <li>In the UI, go to <strong>New project</strong> and enter the repository URL. This can be HTTPS with a token, SSH with a deploy key, or a bare repository on this server, such as <code>/var/lib/platform/git/sales.git</code>.</li>
-<li>Deploy. The platform then:
+<li>Deploy. miniHost then:
 <ul>
 <li>clones the branch and validates <code>platform.toml</code></li>
 <li>builds an image</li>
@@ -159,21 +161,23 @@ If any step fails, the previous version stays live.</li>
 <span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a><span class="dt">port</span> <span class="op">=</span> <span class="dv">3838</span>                        <span class="co"># port the app listens on (default 3838)</span></span>
 <span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a><span class="dt">idle_timeout</span> <span class="op">=</span> <span class="st">"30m"</span>               <span class="co"># stop after this long without traffic</span></span>
 <span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a><span class="dt">memory</span> <span class="op">=</span> <span class="st">"2g"</span></span>
-<span id="cb3-9"><a href="#cb3-9" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb3-10"><a href="#cb3-10" aria-hidden="true" tabindex="-1"></a><span class="kw">[[docs]]</span>                           <span class="co"># optional, repeatable: Quarto file or project directory</span></span>
-<span id="cb3-11"><a href="#cb3-11" aria-hidden="true" tabindex="-1"></a><span class="dt">path</span> <span class="op">=</span> <span class="st">"report.qmd"</span></span>
-<span id="cb3-12"><a href="#cb3-12" aria-hidden="true" tabindex="-1"></a><span class="dt">render_on_deploy</span> <span class="op">=</span> <span class="cn">true</span>            <span class="co"># false: only rendered by a job with render_docs_after</span></span>
-<span id="cb3-13"><a href="#cb3-13" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb3-14"><a href="#cb3-14" aria-hidden="true" tabindex="-1"></a><span class="kw">[[jobs]]</span>                           <span class="co"># optional, repeatable</span></span>
-<span id="cb3-15"><a href="#cb3-15" aria-hidden="true" tabindex="-1"></a><span class="dt">name</span> <span class="op">=</span> <span class="st">"nightly-etl"</span>               <span class="co"># lowercase letters, digits, dashes</span></span>
-<span id="cb3-16"><a href="#cb3-16" aria-hidden="true" tabindex="-1"></a><span class="dt">command</span> <span class="op">=</span> <span class="op">[</span><span class="st">"Rscript"</span><span class="op">,</span> <span class="st">"etl.R"</span><span class="op">]</span>     <span class="co"># list, or a string run with `sh -c`</span></span>
-<span id="cb3-17"><a href="#cb3-17" aria-hidden="true" tabindex="-1"></a><span class="dt">schedule</span> <span class="op">=</span> <span class="st">"0 2 * * *"</span>             <span class="co"># cron in PLATFORM_TIMEZONE; omit for manual-only jobs</span></span>
-<span id="cb3-18"><a href="#cb3-18" aria-hidden="true" tabindex="-1"></a><span class="dt">timeout</span> <span class="op">=</span> <span class="st">"1h"</span>                     <span class="co"># the run is killed after this</span></span>
-<span id="cb3-19"><a href="#cb3-19" aria-hidden="true" tabindex="-1"></a><span class="dt">memory</span> <span class="op">=</span> <span class="st">"4g"</span></span>
-<span id="cb3-20"><a href="#cb3-20" aria-hidden="true" tabindex="-1"></a><span class="dt">render_docs_after</span> <span class="op">=</span> <span class="cn">true</span>           <span class="co"># re-render and publish the docs after a successful run</span></span>
-<span id="cb3-21"><a href="#cb3-21" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb3-22"><a href="#cb3-22" aria-hidden="true" tabindex="-1"></a><span class="kw">[env]</span>                              <span class="co"># plain (non-secret) environment variables</span></span>
-<span id="cb3-23"><a href="#cb3-23" aria-hidden="true" tabindex="-1"></a><span class="dt">MODE</span> <span class="op">=</span> <span class="st">"production"</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb3-9"><a href="#cb3-9" aria-hidden="true" tabindex="-1"></a><span class="dt">forward_access_token</span> <span class="op">=</span> <span class="cn">false</span>       <span class="co"># true: pass the viewer's Keycloak access token (see below)</span></span>
+<span id="cb3-10"><a href="#cb3-10" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-11"><a href="#cb3-11" aria-hidden="true" tabindex="-1"></a><span class="kw">[[docs]]</span>                           <span class="co"># optional, repeatable: a report</span></span>
+<span id="cb3-12"><a href="#cb3-12" aria-hidden="true" tabindex="-1"></a><span class="dt">path</span> <span class="op">=</span> <span class="st">"report.qmd"</span>                <span class="co"># .qmd/.md, .Rmd (runtime r), .ipynb (executed),</span></span>
+<span id="cb3-13"><a href="#cb3-13" aria-hidden="true" tabindex="-1"></a>                                   <span class="co"># marimo .py (runtime python), or a Quarto project dir</span></span>
+<span id="cb3-14"><a href="#cb3-14" aria-hidden="true" tabindex="-1"></a><span class="dt">render_on_deploy</span> <span class="op">=</span> <span class="cn">true</span>            <span class="co"># false: only rendered on its schedule / by a job</span></span>
+<span id="cb3-15"><a href="#cb3-15" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-16"><a href="#cb3-16" aria-hidden="true" tabindex="-1"></a><span class="kw">[[jobs]]</span>                           <span class="co"># optional, repeatable</span></span>
+<span id="cb3-17"><a href="#cb3-17" aria-hidden="true" tabindex="-1"></a><span class="dt">name</span> <span class="op">=</span> <span class="st">"nightly-etl"</span>               <span class="co"># lowercase letters, digits, dashes</span></span>
+<span id="cb3-18"><a href="#cb3-18" aria-hidden="true" tabindex="-1"></a><span class="dt">command</span> <span class="op">=</span> <span class="op">[</span><span class="st">"Rscript"</span><span class="op">,</span> <span class="st">"etl.R"</span><span class="op">]</span>     <span class="co"># list, or a string run with `sh -c`</span></span>
+<span id="cb3-19"><a href="#cb3-19" aria-hidden="true" tabindex="-1"></a><span class="dt">schedule</span> <span class="op">=</span> <span class="st">"0 2 * * *"</span>             <span class="co"># cron in PLATFORM_TIMEZONE; omit for manual-only jobs</span></span>
+<span id="cb3-20"><a href="#cb3-20" aria-hidden="true" tabindex="-1"></a><span class="dt">timeout</span> <span class="op">=</span> <span class="st">"1h"</span>                     <span class="co"># the run is killed after this</span></span>
+<span id="cb3-21"><a href="#cb3-21" aria-hidden="true" tabindex="-1"></a><span class="dt">memory</span> <span class="op">=</span> <span class="st">"4g"</span></span>
+<span id="cb3-22"><a href="#cb3-22" aria-hidden="true" tabindex="-1"></a><span class="dt">render_docs_after</span> <span class="op">=</span> <span class="cn">true</span>           <span class="co"># re-render and publish the docs after a successful run</span></span>
+<span id="cb3-23"><a href="#cb3-23" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-24"><a href="#cb3-24" aria-hidden="true" tabindex="-1"></a><span class="kw">[env]</span>                              <span class="co"># plain (non-secret) environment variables</span></span>
+<span id="cb3-25"><a href="#cb3-25" aria-hidden="true" tabindex="-1"></a><span class="dt">MODE</span> <span class="op">=</span> <span class="st">"production"</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>What every container of a project gets:</p>
 <ul>
 <li>the code in <code>/app</code>, as the working directory</li>
@@ -181,20 +185,47 @@ If any step fails, the previous version stays live.</li>
 <li>the <code>[env]</code> variables, plus the project’s <strong>secrets</strong>. Secrets are set in the UI and stored encrypted.</li>
 <li><code>PLATFORM_PROJECT</code>, the project name</li>
 </ul>
-<p>Apps also receive the logged-in user’s name in the <code>X-Platform-User</code> request header:</p>
+<p>Apps also receive the logged-in user’s name in the <code>X-Platform-User</code> request header, and their e-mail address in <code>X-Platform-Email</code> (empty if the account has none):</p>
 <ul>
-<li>R: <code>session$request$HTTP_X_PLATFORM_USER</code></li>
-<li>Python: <code>session.http_conn.headers["x-platform-user"]</code></li>
+<li>R: <code>session$request$HTTP_X_PLATFORM_USER</code>, <code>session$request$HTTP_X_PLATFORM_EMAIL</code></li>
+<li>Python: <code>session.http_conn.headers["x-platform-user"]</code>, <code>session.http_conn.headers["x-platform-email"]</code></li>
+</ul>
+<p>People who log in on the public site are named by their e-mail address in <code>X-Platform-User</code>.</p>
+<p>An app with <code>forward_access_token = true</code> also gets the viewer’s single sign-on access token in <code>X-Platform-Access-Token</code>, so it can call other services as that person (for example PostgreSQL with OAuth). It is empty for local accounts, and for every app while the server doesn’t allow it. See “Passing the viewer’s access token to an app” in <a href="docs/admin.md#passing-the-viewers-access-token-to-an-app">docs/admin.md</a>.</p>
+<ul>
+<li>R: <code>session$request$HTTP_X_PLATFORM_ACCESS_TOKEN</code></li>
+<li>Python: <code>session.http_conn.headers["x-platform-access-token"]</code></li>
 </ul>
 <p>Apps are served under <code>/apps/&lt;project&gt;/</code>, so use relative URLs. Shiny does this by default.</p>
+<section id="schedules-for-reports-and-jobs" class="level3">
+<h3 class="anchored" data-anchor-id="schedules-for-reports-and-jobs">Schedules for reports and jobs</h3>
+<p>Every <code>[[docs]]</code> entry appears under <strong>Reports</strong>, and every <code>[[jobs]]</code> entry under <strong>Jobs</strong>, on the project page. There you can: - <strong>Render now / Run now:</strong> render that report on its own with fresh data, or run the job. - <strong>Schedule…:</strong> pick a start day on a calendar and a time, then choose how often: - daily - weekly, on the weekdays you tick - monthly, on a chosen day of the month or the last day</p>
+<p>A live preview lists the next five runs. Times are in the timezone you pick, <code>PLATFORM_TIMEZONE</code> by default, and stay at the same local time across daylight saving changes.</p>
+<p>A job’s <code>schedule</code> cron line in <code>platform.toml</code> is its default. A schedule set in the UI replaces it, survives redeploys, and <strong>Use the platform.toml schedule</strong> switches back. Jobs without a cron line (manual only) can be scheduled the same way.</p>
+<p>Each render publishes the report at <code>/docs/&lt;project&gt;/&lt;report&gt;/</code> and adds a version to its history. Viewers find the latest version and earlier ones under <strong>Versions</strong> on the projects page (<code>/reports/&lt;project&gt;</code>). The last 20 versions per report are kept.</p>
+</section>
+</section>
+<section id="api-and-the-claude-code-skill" class="level2">
+<h2 class="anchored" data-anchor-id="api-and-the-claude-code-skill">API and the Claude Code skill</h2>
+<p>Admins can create <strong>API tokens</strong> on their Account page. They’re sent as <code>Authorization: Bearer &lt;token&gt;</code>. The JSON API at <code>/api/v1</code> covers: - creating projects and deploying them - deployment and run status, with incremental logs - starting apps and reading their logs - running jobs and reports - secrets, viewer access and report schedules</p>
+<p><code>controlplane/app/web/routes_api.py</code> lists every endpoint.</p>
+<p>The Claude Code skill <code>deploy-to-minihost</code> uses this API. It lives in <a href="claude-skills/deploy-to-minihost/">claude-skills/deploy-to-minihost</a>; <code>claude-skills/install.sh</code> symlinks it into <code>~/.claude/skills/</code>. It does the following: - writes <code>platform.toml</code> and the dependency files - pushes to <code>/var/lib/platform/git/&lt;name&gt;.git</code> - creates and deploys the project - reads the build log and fixes what failed - checks that the app starts - sets report schedules and secrets</p>
+<p>Ask Claude something like “deploy this to miniHost”. The skill needs a token in <code>~/.config/platform/token</code>. Its helper also works on its own:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode sh code-with-copy"><code class="sourceCode bash"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="va">P</span><span class="op">=</span>~/.claude/skills/deploy-to-minihost/scripts/minihost_cli.py</span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a><span class="va">$P</span> check <span class="kw">&amp;&amp;</span> <span class="va">$P</span> push sales <span class="kw">&amp;&amp;</span> <span class="va">$P</span> ensure-project sales <span class="kw">&amp;&amp;</span> <span class="va">$P</span> deploy sales <span class="kw">&amp;&amp;</span> <span class="va">$P</span> app-check sales</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="development" class="level2">
 <h2 class="anchored" data-anchor-id="development">Development</h2>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode sh code-with-copy"><code class="sourceCode bash"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="bu">cd</span> controlplane</span>
-<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a><span class="ex">uv</span> sync</span>
-<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a><span class="ex">uv</span> run pytest                     <span class="co"># unit tests</span></span>
-<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a><span class="bu">cd</span> .. <span class="kw">&amp;&amp;</span> <span class="ex">scripts/e2e_smoke.py</span> <span class="at">--password</span> <span class="op">&lt;</span>admin password<span class="op">&gt;</span>   <span class="co"># against a running stack</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode sh code-with-copy"><code class="sourceCode bash"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="bu">cd</span> controlplane</span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a><span class="ex">uv</span> sync</span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a><span class="ex">uv</span> run pytest                     <span class="co"># unit tests</span></span>
+<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a><span class="bu">cd</span> .. <span class="kw">&amp;&amp;</span> <span class="ex">scripts/e2e_smoke.py</span> <span class="at">--password</span> <span class="op">&lt;</span>admin password<span class="op">&gt;</span>   <span class="co"># against a running stack</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p><code>scripts/oidc_smoke.py --base &lt;url&gt; --user &lt;keycloak user&gt; --password ... [--admin]</code> checks single sign-on: login through Keycloak, the role mapping, and logout.</p>
 <p><code>scripts/e2e_smoke.py</code> deploys the examples plus <code>scripts/fixtures/e2e-jobs</code> from bare repositories under <code>/var/lib/platform/git/</code>. It then checks docs, apps, jobs and access control. Pass <code>--restart-cmd "docker compose restart controlplane"</code> to also test that a running job survives a control-plane restart.</p>
+</section>
+<section id="license" class="level2">
+<h2 class="anchored" data-anchor-id="license">License</h2>
+<p>MIT, see <a href="LICENSE">LICENSE</a>.</p>
 </section>
 </section>
 

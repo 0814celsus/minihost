@@ -160,3 +160,7 @@ cd .. && scripts/e2e_smoke.py --password <admin password>   # against a running 
 `scripts/oidc_smoke.py --base <url> --user <keycloak user> --password ... [--admin]` checks single sign-on: login through Keycloak, the role mapping, and logout.
 
 `scripts/e2e_smoke.py` deploys the examples plus `scripts/fixtures/e2e-jobs` from bare repositories under `/var/lib/platform/git/`. It then checks docs, apps, jobs and access control. Pass `--restart-cmd "docker compose restart controlplane"` to also test that a running job survives a control-plane restart.
+
+## License
+
+MIT, see [LICENSE](LICENSE).

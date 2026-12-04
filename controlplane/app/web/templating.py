@@ -8,6 +8,7 @@ from fastapi.templating import Jinja2Templates
 
 from app import schedules
 from app.auth.sessions import csrf_token
+from app.config import get_settings
 from app.durations import format_duration
 
 templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
@@ -46,4 +47,5 @@ def render(request: Request, name: str, status_code: int = 200, **ctx):
     ctx.setdefault("user", getattr(request.state, "user", None))
     ctx["csrf"] = csrf_token(request)
     ctx["public_site"] = site_of(request) == PUBLIC
+    ctx["forward_access_tokens"] = get_settings().forward_access_tokens
     return templates.TemplateResponse(request, name, ctx, status_code=status_code)

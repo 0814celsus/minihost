@@ -63,6 +63,7 @@ entrypoint = "app.R"               # Shiny app file or directory (app.py for Pyt
 port = 3838                        # port the app listens on (default 3838)
 idle_timeout = "30m"               # stop after this long without traffic
 memory = "2g"
+forward_access_token = false       # true: pass the viewer's Keycloak access token (see below)
 
 [[docs]]                           # optional, repeatable: a report
 path = "report.qmd"                # .qmd/.md, .Rmd (runtime r), .ipynb (executed),
@@ -95,6 +96,14 @@ e-mail address in `X-Platform-Email` (empty if the account has none):
 - Python: `session.http_conn.headers["x-platform-user"]`, `session.http_conn.headers["x-platform-email"]`
 
 People who log in on the public site are named by their e-mail address in `X-Platform-User`.
+
+An app with `forward_access_token = true` also gets the viewer's single sign-on access token in
+`X-Platform-Access-Token`, so it can call other services as that person (for example PostgreSQL
+with OAuth). It is empty for local accounts, and for every app while the server doesn't allow it.
+See "Passing the viewer's access token to an app" in [docs/admin.md](docs/admin.md#passing-the-viewers-access-token-to-an-app).
+
+- R: `session$request$HTTP_X_PLATFORM_ACCESS_TOKEN`
+- Python: `session.http_conn.headers["x-platform-access-token"]`
 
 Apps are served under `/apps/<project>/`, so use relative URLs. Shiny does this by default.
 

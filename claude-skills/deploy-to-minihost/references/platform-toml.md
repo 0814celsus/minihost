@@ -15,6 +15,7 @@ entrypoint = "app.R"               # Shiny: app file (app.R / app.py) or a direc
 port = 3838                        # default 3838
 idle_timeout = "30m"               # stopped after this long without traffic; wakes on the next visit
 memory = "2g"
+forward_access_token = false       # true: the viewer's Keycloak access token in X-Platform-Access-Token
 
 [[docs]]                           # optional, repeatable: one report each
 path = "report.qmd"                # .qmd/.md, .Rmd (runtime r only), .ipynb (executed on render),
@@ -53,6 +54,11 @@ can only be scheduled that way.
 
 Apps get the logged-in user in the `X-Platform-User` header
 (R: `session$request$HTTP_X_PLATFORM_USER`, Python Shiny: `session.http_conn.headers["x-platform-user"]`).
+With `forward_access_token = true` they also get the viewer's single sign-on access token in
+`X-Platform-Access-Token` (R: `session$request$HTTP_X_PLATFORM_ACCESS_TOKEN`), for calling other
+services as that person, e.g. PostgreSQL with OAuth (`PGOAUTHTOKEN`). The server must allow it
+(`PLATFORM_FORWARD_ACCESS_TOKENS`), otherwise the header is empty; the deploy log says so. Read it
+when the Shiny session starts: the token is valid for minutes, and a new page load brings a fresh one.
 Apps are served under `/apps/<name>/` with the prefix stripped, so they must use **relative**
 URLs (Shiny does by default).
 

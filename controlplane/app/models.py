@@ -245,6 +245,24 @@ class Secret(Base):
     project: Mapped[Project] = relationship(back_populates="secrets")
 
 
+class OidcToken(Base):
+    """The provider's access and refresh token of one single sign-on session, kept
+    for apps that receive the viewer's access token (app/auth/app_tokens.py). The
+    session cookie holds the random id. Both tokens are encrypted; the row is
+    deleted at logout and purged once the session has expired."""
+    __tablename__ = "oidc_tokens"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    site: Mapped[str] = mapped_column(String(16))  # which provider issued it (app/site.py)
+    access_token_enc: Mapped[str] = mapped_column(Text)
+    # None when the provider sent none, or refused it (its session is over)
+    refresh_token_enc: Mapped[str | None] = mapped_column(Text, nullable=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime)  # of the access token
+    session_expires_at: Mapped[datetime] = mapped_column(DateTime, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
 class ApiToken(Base):
     """Personal API token. Only a SHA-256 hash is stored; the token is shown once."""
     __tablename__ = "api_tokens"

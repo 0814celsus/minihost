@@ -1,8 +1,10 @@
 http:
   middlewares:
     # Every /apps/<p>/ and /docs/<p>/ request is checked by the control plane.
-    # On success the user name is passed to the app as X-Platform-User and the
-    # e-mail address (empty if unknown) as X-Platform-Email.
+    # On success the user name is passed to the app as X-Platform-User, the
+    # e-mail address (empty if unknown) as X-Platform-Email, and, for apps that
+    # set forward_access_token in platform.toml, the viewer's single sign-on
+    # access token as X-Platform-Access-Token (otherwise empty).
     platform-auth:
       forwardAuth:
         address: "http://controlplane:8000/auth/verify"
@@ -11,6 +13,7 @@ http:
         authResponseHeaders:
           - X-Platform-User
           - X-Platform-Email
+          - X-Platform-Access-Token
 
 tls:
   # certs/ is created by scripts/make-cert.sh (local CA) or holds a certificate

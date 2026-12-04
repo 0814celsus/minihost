@@ -15,7 +15,7 @@ FULL = {
 def test_full_manifest_is_normalized():
     m = validate(FULL)
     assert m["app"] == {"entrypoint": "app/app.R", "command": None, "port": 3838,
-                        "idle_timeout": 600, "memory": "1g"}
+                        "idle_timeout": 600, "memory": "1g", "forward_access_token": False}
     assert m["docs"] == [{"path": "reports", "render_on_deploy": True}]
     job = m["jobs"][0]
     assert job["timeout"] == 7200 and job["memory"] == "4g" and job["render_docs_after"] is True
@@ -38,6 +38,8 @@ def test_single_docs_table_is_accepted():
     ({"runtime": "r"}, "declares nothing"),
     ({"runtime": "r", "apps": {}}, "unknown key"),
     ({"runtime": "r", "app": {"port": 80}}, "entrypoint"),
+    ({"runtime": "r", "app": {"entrypoint": "app.R", "forward_access_token": "yes"}},
+     "forward_access_token"),
     ({"runtime": "r", "docs": [{"path": "../etc"}]}, "without '..'"),
     ({"runtime": "r", "docs": [{"path": "/abs"}]}, "relative"),
     ({"runtime": "r", "jobs": [{"name": "Bad Name", "command": "x"}]}, "lowercase"),

@@ -29,6 +29,7 @@
   <p class="muted small" style="margin-bottom:0">
     {% if mf.app.entrypoint %}Shiny app <code>{{ mf.app.entrypoint }}</code>{% else %}<code>{{ mf.app.command | join(" ") }}</code>{% endif %}
     · port {{ mf.app.port }} · {{ mf.app.memory }} memory · stops after {{ format_duration(mf.app.idle_timeout) }} idle
+    {% if mf.app.forward_access_token %}· gets each viewer's access token{% if not forward_access_tokens %} (switched off on this server){% endif %}{% endif %}
   </p>
 </div>
 {% endif %}

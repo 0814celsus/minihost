@@ -11,7 +11,7 @@ from fastapi.responses import RedirectResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.auth import oidc
+from app.auth import app_tokens, oidc
 from app.auth.access import can_create, decide
 from app.auth.tokens import create_token
 from app.auth.passwords import (DUMMY_HASH, MIN_PASSWORD_LENGTH, hash_password,
@@ -132,13 +132,19 @@ async def oidc_callback(request: Request):
         log.warning("OIDC token request failed: %s", e)
         return _login_page(request, next_url, "The single sign-on server can't be reached right now.", 502)
     roles = oidc.roles_and_groups(token, prov.client_id)
+    tsid = None
     try:
         with session_scope() as db:
             user = oidc.provision(db, token.get("userinfo") or {}, roles, site)
+            if s.forward_access_tokens:   # for apps that get the viewer's access token
+                tsid = app_tokens.store(db, user, token, site, prov.session_hours * 3600)
     except oidc.ProvisioningError as e:
         return _login_page(request, next_url, str(e), 403)
+    app_tokens.discard(request.session.get(app_tokens.SESSION_KEY))  # of a session this replaces
     log_in(request, user, via="oidc", id_token=token.get("id_token"),
            max_age_seconds=prov.session_hours * 3600)
+    if tsid:
+        request.session[app_tokens.SESSION_KEY] = tsid
     response = RedirectResponse(next_url, status_code=303)
     response.set_cookie(LOGIN_HINT_COOKIE, "oidc", max_age=365 * 86400, httponly=True,
                         samesite="lax", secure=s.cookie_secure)
@@ -150,6 +156,7 @@ async def logout(request: Request):
     site = site_of(request)
     prov = oidc.provider(site)
     via, id_token = request.session.get("via"), request.session.get("idt")
+    app_tokens.discard(request.session.get(app_tokens.SESSION_KEY))
     log_out(request)
     done = "/login?logged_out=1"
     if via == "oidc" and prov.enabled:
@@ -223,6 +230,14 @@ def change_password(request: Request, current: str = Form(...), new: str = Form(
     return _account_page(request, user, db, message="Password changed.")
 
 
+def _browser_redirect(request: Request, path: str) -> RedirectResponse:
+    """Traefik resolves a relative Location against the auth server's URL, so
+    send the browser an absolute URL on the host it asked for."""
+    host = request.headers.get("x-forwarded-host")
+    proto = request.headers.get("x-forwarded-proto", "http")
+    return RedirectResponse(f"{proto}://{host}{path}" if host else path, status_code=302)
+
+
 @router.get("/auth/verify")
 def forward_auth(request: Request, user: User | None = Depends(current_user),
                  db: Session = Depends(get_db, scope="function")):
@@ -233,16 +248,20 @@ def forward_auth(request: Request, user: User | None = Depends(current_user),
     if d.status == 200:
         if d.kind == "apps":
             apps.record_request(d.project)
-        # Both headers are always sent (possibly empty), so Traefik replaces
+        token = ""
+        if d.forward_token:
+            token = app_tokens.access_token(request.session.get(app_tokens.SESSION_KEY), user.id) or ""
+            if not token and wants_html and request.session.get("via") == "oidc":
+                # The app needs the viewer's access token, but this session has none
+                # (logged in before it was kept, or the provider's session ended):
+                # log in again, which is silent while the Keycloak session is alive.
+                return _browser_redirect(request, "/auth/oidc/login?next=" + quote(uri, safe=""))
+        # All headers are always sent (possibly empty), so Traefik replaces
         # whatever a client put there (authResponseHeaders in traefik/dynamic.yml).
         return Response(status_code=200, headers={"X-Platform-User": d.user or "",
-                                                  "X-Platform-Email": d.email or ""})
+                                                  "X-Platform-Email": d.email or "",
+                                                  "X-Platform-Access-Token": token})
     if d.status == 302:
-        # Traefik resolves a relative Location against the auth server's URL,
-        # so send the browser an absolute URL on the public host.
-        host = request.headers.get("x-forwarded-host")
-        proto = request.headers.get("x-forwarded-proto", "http")
-        location = f"{proto}://{host}{d.location}" if host else d.location
-        return RedirectResponse(location, status_code=302)
+        return _browser_redirect(request, d.location)
     text = {401: "Login required", 403: "Forbidden", 404: "Not found"}[d.status]
     return Response(text, status_code=d.status, media_type="text/plain")

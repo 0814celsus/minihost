@@ -7,6 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.auth.sessions import login_redirect_url
+from app.config import get_settings
 from app.models import Project, ProjectAccess, User
 from app.site import EXTERN, INTERNAL, PUBLIC
 
@@ -82,6 +83,8 @@ class Decision:
     email: str | None = None
     kind: str | None = None
     project: str | None = None
+    # the app asked for the viewer's access token (and the server allows it)
+    forward_token: bool = False
 
 
 def decide(db: Session, user: User | None, uri: str, wants_html: bool, site: str = INTERNAL) -> Decision:
@@ -103,4 +106,8 @@ def decide(db: Session, user: User | None, uri: str, wants_html: bool, site: str
         return Decision(404 if user.is_admin else 403)
     if not can_view(db, user, project) or (site == PUBLIC and not project.internet):
         return Decision(403)
-    return Decision(200, user=user.username, email=user.email or "", kind=kind, project=name)
+    app = (project.manifest or {}).get("app") or {}
+    forward = (kind == "apps" and get_settings().forward_access_tokens
+               and app.get("forward_access_token") is True)
+    return Decision(200, user=user.username, email=user.email or "", kind=kind, project=name,
+                    forward_token=forward)

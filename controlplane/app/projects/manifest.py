@@ -88,7 +88,8 @@ def validate(raw: dict[str, Any]) -> dict[str, Any]:
     if app is not None:
         if not isinstance(app, dict):
             raise ManifestError("[app] must be a table")
-        _check_keys(app, {"entrypoint", "command", "port", "idle_timeout", "memory"}, "[app]")
+        _check_keys(app, {"entrypoint", "command", "port", "idle_timeout", "memory",
+                          "forward_access_token"}, "[app]")
         if "entrypoint" not in app and "command" not in app:
             raise ManifestError("[app]: set either entrypoint (Shiny) or command")
         port = app.get("port", 3838)
@@ -100,6 +101,9 @@ def validate(raw: dict[str, Any]) -> dict[str, Any]:
             "port": port,
             "idle_timeout": _duration(app.get("idle_timeout", s.default_idle_timeout), "[app] idle_timeout"),
             "memory": _memory(app.get("memory", s.default_app_memory), "[app] memory"),
+            # send the viewer's single sign-on access token in X-Platform-Access-Token
+            "forward_access_token": _bool(app.get("forward_access_token", False),
+                                          "[app] forward_access_token"),
         }
 
     docs = raw.get("docs", [])

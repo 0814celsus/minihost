@@ -93,6 +93,10 @@ def _run_deployment(dep_id: int) -> None:
             logs.append(log_path, f"[miniHost] commit {sha[:12]}: {subject}")
             m = manifest_mod.load(src)
             logs.append(log_path, "[miniHost] platform.toml:\n" + json.dumps(m, indent=2))
+            if m["app"] and m["app"]["forward_access_token"] and not s.forward_access_tokens:
+                logs.append(log_path, "[miniHost] note: [app] forward_access_token is set, but this "
+                            "server doesn't keep access tokens (PLATFORM_FORWARD_ACCESS_TOKENS), "
+                            "so the app gets an empty X-Platform-Access-Token header")
             tag = builder.image_tag(name, sha, dep_id)
             _set(dep_id, commit_sha=sha, commit_message=subject, manifest_json=json.dumps(m),
                  image_tag=tag)

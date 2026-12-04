@@ -31,6 +31,10 @@ class Settings(BaseSettings):
     oidc_publisher_role: str = "platform-publisher"  # may create + deploy own projects
     oidc_button_label: str = "Log in with Keycloak"
     oidc_session_hours: int = 12            # then re-checked with the provider
+    # Keep each single sign-on login's access and refresh token (encrypted) and pass
+    # the viewer's access token to apps whose platform.toml sets
+    # `[app] forward_access_token = true`. See app/auth/app_tokens.py.
+    forward_access_tokens: bool = False
     # Local username/password accounts: "all", "admins" (break-glass only) or "off"
     local_login: str = "all"
 

@@ -16,7 +16,7 @@ All state lives under `/var/lib/platform`. This path must be the same on the hos
 
 | Path | Contents |
 |---|---|
-| `db/platform.sqlite` | Users, projects, deployments, jobs, runs, encrypted secrets |
+| `db/platform.sqlite` | Users, projects, deployments, jobs, runs, encrypted secrets, encrypted access tokens of SSO sessions (only with `PLATFORM_FORWARD_ACCESS_TOKENS`) |
 | `data/<project>/` | Each project's persistent `/data`. **Kept when a project is deleted.** |
 | `sites/<project>/releases/<id>/<report>/`, `current →` | Published reports, one folder per report. `current` is swapped atomically on publish. The last 5 releases are kept. |
 | `sites/<project>/history/<report>/<time>/` | Previous versions of each report (`PLATFORM_KEEP_REPORT_VERSIONS`, default 20) |
@@ -189,6 +189,60 @@ Without it, owners type the exact username or e-mail, and the project page says 
 - **Passwords:** single sign-on users have no miniHost password. Password resets and the admin toggle don't apply to them.
 - **Break-glass:** keep at least one local admin, so you can still get in if Keycloak is down. Local login is restricted (`PLATFORM_LOCAL_LOGIN`) only while single sign-on is configured, so a broken OIDC setup can't lock you out.
 
+### Passing the viewer's access token to an app
+
+An app can call other services **as the person viewing it**, for example a PostgreSQL
+database that accepts Keycloak tokens (OAuth) and filters rows by the token's claims. For that,
+miniHost passes the viewer's Keycloak access token to the app in the `X-Platform-Access-Token`
+request header. It needs both of these:
+
+- **The server allows it:** `PLATFORM_FORWARD_ACCESS_TOKENS=true` in `.env`. miniHost then
+  keeps the access and refresh token of every single sign-on login, encrypted in the database.
+  The session cookie only holds a random id. Logout deletes them, and those of expired sessions
+  are removed at the next login.
+- **The app asks for it:** `forward_access_token = true` under `[app]` in `platform.toml`. Every
+  other app gets the header empty, so it can't be faked from the browser either. The project
+  page shows "gets each viewer's access token" for such an app.
+
+How it behaves:
+- **Fresh tokens:** Keycloak access tokens last 5 minutes by default. When the stored token is
+  about to expire, forwardAuth renews it with the refresh token, so every request gets a valid one.
+- **Read it at the start of the Shiny session.** Shiny reads the headers once, from the request
+  that opens the session (R: `session$request$HTTP_X_PLATFORM_ACCESS_TOKEN`, Python:
+  `session.http_conn.headers["x-platform-access-token"]`). Use it right away, e.g. to open a
+  database connection. A connection stays open after the token expires; a new one needs a fresh
+  token, which the next page load brings.
+- **Keycloak session over:** when Keycloak refuses the refresh token (its session ended, by
+  default after 30 minutes idle), opening the app sends the browser through the login again.
+  Requests that aren't page loads, such as websockets, pass with an empty header.
+- **Older logins:** a session from before the setting was switched on has no token. The first
+  visit to such an app logs in again, silently while the Keycloak session is alive.
+- **Local accounts** have no token: the header is empty.
+- **Public site:** people from the internet get a token of the public realm.
+
+**Keycloak:** the token is the one issued to miniHost's own client (`PLATFORM_OIDC_CLIENT_ID`).
+The service that receives it usually checks its audience and needs claims miniHost doesn't.
+Add those to the client's tokens with a client scope: in the realm, under **Client scopes**,
+create one (e.g. `postgres`) with these mappers, then add it to the miniHost client as a
+**Default** scope:
+- **Audience:** included client audience = the service's client (e.g. `postgres-validator`),
+  "Add to access token" on.
+- **Group Membership** (claim `groups`, full group path) or **User Attribute** mappers for
+  whatever the service reads.
+
+Check the result with the client's **Client scopes → Evaluate** tab: pick a user and look at the
+generated access token.
+
+**One audience only.** Keycloak's default `roles` scope also adds `account` to the audience of
+nearly every token ("audience resolve", because users have the `account` client roles). For a
+token with several audiences, some services also require `azp` (the client the token was issued
+to) to be their own client. A token issued to miniHost never passes that; `pg_oauth_keycloak`
+is such a service. Then make miniHost's tokens single-audience: on the miniHost client, remove
+the default scope `roles` and add a **User Realm Role** mapper to its dedicated scope (claim
+`realm_access.roles`, multivalued, in the access token, ID token and userinfo). Realm roles and
+groups, which miniHost reads for admins and publishers, stay in the token. If you use *client*
+roles of the miniHost client for that, add a **User Client Role** mapper for it too.
+
 ## Public site (people from the internet)
 
 miniHost can answer on a second host name for people outside your network, e.g.
@@ -256,6 +310,7 @@ filter on that header and show nothing to an unknown or empty user. Reports unde
 | `PLATFORM_OIDC_ISSUER`, `_CLIENT_ID`, `_CLIENT_SECRET` | –, `platform`, – | single sign-on; off while the issuer is unset |
 | `PLATFORM_OIDC_ADMIN_ROLE` | `platform-admin` | Keycloak role or group that makes a user an admin |
 | `PLATFORM_OIDC_SESSION_HOURS` | `12` | how long a single sign-on session lasts before Keycloak is asked again |
+| `PLATFORM_FORWARD_ACCESS_TOKENS` | `false` | keep SSO sessions' access tokens and pass them to apps that set `forward_access_token` |
 | `PLATFORM_LOCAL_LOGIN` | `all` | `all`, `admins` or `off`; applies only while single sign-on is configured |
 | `PLATFORM_PUBLIC_URL` | – | the URL users open, if it differs from the `Host` header the platform sees |
 | `PLATFORM_PUBLIC_SITE_URL` | – | public site for people from the internet; off while it or the issuer is unset |
@@ -303,5 +358,10 @@ Traefik serves HTTPS with the certificate in `certs/server.crt` and `certs/serve
 - **Publishers run their own code.** A publisher's code runs in containers on this host. Containers are unprivileged and have no Docker socket, but they can reach the network. Give the publisher role only to people you would trust with a server account.
 - **The control plane is root on the host**, because it has the Docker socket. Protect the admin accounts accordingly.
 - **Project code is trusted code.** Apps and docs are served from the same origin as the control plane, so JavaScript in a deployed app runs with the visiting user's session. Only deploy code you trust. Viewers can't deploy.
+- **Apps that receive access tokens can act as their viewers.** With `forward_access_token`, an
+  app can use a viewer's token anywhere that accepts it, for as long as it is valid: whatever its
+  audience allows, not only the service you had in mind. Keep that audience narrow. Since app code
+  is trusted code anyway (see above), the app's `platform.toml` decides. Switch the server
+  setting off to stop it for all apps at once.
 - Project containers run as an unprivileged user (uid 10001) with memory and CPU limits. They can reach the network, including other containers on the `platform` network.
 - forwardAuth denies any path it doesn't recognise, and rejects path tricks such as `..` and encoded slashes. A project that doesn't exist looks the same to viewers as a project they can't access.

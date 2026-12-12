@@ -1,0 +1,39 @@
+{{define "title"}}{{.Project}} · starting{{end}}
+{{define "content"}}
+<div class="wake card">
+  {{if .Failed}}
+    <h1>{{.Project}} couldn't start</h1>
+    <p class="muted">The app stopped with an error.{{if not .Manage}} If this keeps happening, tell the project's owner.{{end}}</p>
+    {{if .Error}}<pre class="log" style="text-align:left; max-height: 40vh">{{.Error}}</pre>{{end}}
+    <p class="row" style="justify-content:center">
+      <button class="primary" id="retry">Try again</button>
+      {{if .Manage}}<a class="button" href="/projects/{{.Project}}/app/logs">Full logs</a>{{end}}
+    </p>
+  {{else}}
+    <div class="spinner"></div>
+    <h1>Starting {{.Project}}…</h1>
+    <p class="muted" id="msg">The app was asleep to save resources. This usually takes a few seconds.</p>
+  {{end}}
+</div>
+<script>
+  const csrf = {{.CSRF}};
+  const base = "/api/apps/" + {{.Project}};
+  const start = () => fetch(base + "/start", {method: "POST", headers: {"X-CSRF-Token": csrf}});
+  async function poll() {
+    try {
+      const r = await fetch(base + "/status", {headers: {Accept: "application/json"}});
+      const s = await r.json();
+      if (s.state === "running") { setTimeout(() => location.reload(), 700); return; }
+      if (s.state === "failed") { location.reload(); return; }
+      if (s.state === "stopped") await start();
+    } catch (e) { /* control plane restarting: keep polling */ }
+    setTimeout(poll, 1000);
+  }
+  const retry = document.getElementById("retry");
+  if (retry) {
+    retry.onclick = async () => { await start(); location.reload(); };
+  } else {
+    poll();
+  }
+</script>
+{{end}}

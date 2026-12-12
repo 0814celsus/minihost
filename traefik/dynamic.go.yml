@@ -1,0 +1,36 @@
+# traefik/dynamic.yml for the control plane written in Go (docker-compose.go.yml).
+http:
+  middlewares:
+    # Every /apps/<p>/ and /docs/<p>/ request is checked by the control plane.
+    # On success the user name is passed to the app as X-Platform-User, the
+    # e-mail address (empty if unknown) as X-Platform-Email, and, for apps that
+    # set forward_access_token in platform.toml, the viewer's single sign-on
+    # access token as X-Platform-Access-Token (otherwise empty).
+    platform-auth:
+      forwardAuth:
+        address: "http://controlplane:8000/auth/verify"
+        trustForwardHeader: false
+        maxResponseBodySize: 65536
+        authResponseHeaders:
+          - X-Platform-User
+          - X-Platform-Email
+          - X-Platform-Access-Token
+          # The browser's cookies without the platform's own, so that apps don't get
+          # their viewers' sessions. Only the control plane written in Go answers
+          # with it; with the Python one, apps would get no cookies at all.
+          - Cookie
+
+tls:
+  # certs/ is created by scripts/make-cert.sh (local CA) or holds a certificate
+  # from a real CA; Traefik picks up a replaced file without a restart.
+  certificates:
+    - certFile: /certs/server.crt
+      keyFile: /certs/server.key
+  stores:
+    default:
+      defaultCertificate:
+        certFile: /certs/server.crt
+        keyFile: /certs/server.key
+  options:
+    default:
+      minVersion: VersionTLS12

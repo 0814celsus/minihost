@@ -1,0 +1,35 @@
+{{/* Shared fields for creating a project and editing its settings. */}}
+{{define "project_form" -}}
+<label for="git_url">Git repository</label>
+<input type="text" id="git_url" name="git_url" value="{{.Settings.GitURL}}" required
+       placeholder="https://git.example.com/me/sales.git  ·  git@host:me/sales.git  ·  /var/lib/platform/git/sales.git">
+<div class="help">The repository root must contain a <code>platform.toml</code>.</div>
+<label for="branch">Branch</label>
+<input type="text" id="branch" name="branch" value="{{.Settings.Branch}}">
+<details style="margin-top: 14px">
+  <summary>Credentials for private repositories</summary>
+  <label for="git_username">HTTPS username</label>
+  <input type="text" id="git_username" name="git_username" value="{{.Settings.GitUsername}}" placeholder="git" autocomplete="off">
+  <div class="help">GitHub: <code>x-access-token</code>, GitLab: <code>oauth2</code>, Gitea: your username.</div>
+  <label for="git_token">HTTPS access token</label>
+  <input type="password" id="git_token" name="git_token" autocomplete="off" placeholder="{{if .HasToken}}stored – leave empty to keep{{end}}">
+  <label for="ssh_key">SSH deploy key (private key)</label>
+  <textarea id="ssh_key" name="ssh_key" placeholder="{{if .HasKey}}stored – leave empty to keep{{else}}-----BEGIN OPENSSH PRIVATE KEY-----{{end}}"></textarea>
+  {{if or .HasToken .HasKey}}
+  <label class="check"><input type="checkbox" name="clear_credentials" value="true"> Remove stored credentials</label>
+  {{end}}
+</details>
+{{if .ShowVisibility}}
+<label for="visibility">Who can see it</label>
+<select id="visibility" name="visibility">
+  <option value="restricted" {{if ne .Settings.Visibility "all_users"}}selected{{end}}>Only people I share it with (and admins)</option>
+  <option value="all_users" {{if eq .Settings.Visibility "all_users"}}selected{{end}}>Every logged-in user</option>
+</select>
+<div class="help">You can share it with people after creating it.</div>
+{{end}}
+<label for="poll_interval">Check for new commits every … minutes</label>
+<input type="number" id="poll_interval" name="poll_interval" min="1" value="{{.Settings.PollInterval}}" placeholder="off">
+<div class="help">Optional. Deploys automatically when the branch moves. Use this when your Git host can't reach this server with a webhook.</div>
+<label for="description">Description</label>
+<input type="text" id="description" name="description" value="{{.Settings.Description}}" placeholder="Shown on the projects page">
+{{- end}}

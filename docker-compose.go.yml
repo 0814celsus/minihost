@@ -1,0 +1,34 @@
+# Runs the control plane written in Go (controlplane-go/) instead of the Python
+# one. Both use the same database and files, so you can go back and forth:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.go.yml up -d --build
+#   docker compose -f docker-compose.yml up -d        # back to Python
+#
+# To make Go the default for every `docker compose` command here, put
+# COMPOSE_FILE=docker-compose.yml:docker-compose.go.yml into .env.
+#
+# Two more things differ, both so that an app that was broken into can't reach
+# further: Traefik keeps the platform's session cookie from the apps
+# (traefik/dynamic.go.yml), and the control plane and the server that has all
+# reports are on a network of their own. Only Traefik is on both.
+services:
+  traefik:
+    volumes:
+      - ./traefik/dynamic.go.yml:/etc/traefik/dynamic.yml:ro
+    networks: [platform, core]
+
+  controlplane:
+    build: ./controlplane-go
+    image: platform/controlplane-go:latest
+    networks: !override [core]
+    labels:
+      traefik.docker.network: platform-core
+
+  static:
+    networks: !override [core]
+    labels:
+      traefik.docker.network: platform-core
+
+networks:
+  core:
+    name: platform-core

@@ -1,0 +1,12 @@
+{{define "schedule_preview" -}}
+{{if .Error -}}
+<p class="error">{{.Error}}</p>
+{{- else -}}
+<p><strong>{{.Describe}}</strong></p>
+{{if .Warning}}<p class="small" style="color: var(--warn)">{{.Warning}}</p>{{end}}
+<p class="muted small" style="margin-bottom: 4px">Next runs</p>
+<ul class="runs">
+  {{range .Runs}}<li>{{.Format "Mon 2 Jan 2006, 15:04"}} <span class="muted small">{{.Format "MST"}}</span></li>{{end}}
+</ul>
+{{- end}}
+{{- end}}

@@ -1,0 +1,78 @@
+{{define "title"}}Schedule {{.J.Label}} · {{.P.Name}}{{end}}
+{{define "content"}}
+<p class="small"><a href="/projects/{{.P.Name}}#{{.J.Section}}">← {{.P.Name}}</a></p>
+{{if .J.IsReport}}
+<h1>Schedule a report</h1>
+<p class="sub"><code>{{.J.DocPath}}</code> · {{.DocType}}. Each run renders the report with fresh data and publishes it; earlier versions stay in its history.</p>
+{{else}}
+<h1>Schedule a job</h1>
+<p class="sub"><strong>{{.J.Name}}</strong> runs <code>{{join .J.Command " "}}</code> (timeout {{seconds .J.TimeoutSeconds}}).
+{{if .J.Schedule}}platform.toml schedules it with <code>{{.J.Schedule}}</code>; a schedule saved here replaces that until you remove it.{{else}}It has no schedule in platform.toml, so it only runs when started by hand.{{end}}</p>
+{{end}}
+{{if .Error}}<p class="error">{{.Error}}</p>{{end}}
+<div class="two">
+  <div class="card">
+    <form class="schedule" method="post" action="/schedules/{{.J.ID}}"
+          hx-post="/schedules/{{.J.ID}}/preview" hx-trigger="change" hx-target="#preview" hx-swap="innerHTML">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <label for="start">Start on</label>
+      <input type="date" id="start" name="start" value="{{.Spec.Start}}" required>
+
+      <label>At</label>
+      <div class="row">
+        <select name="hour" aria-label="Hour" style="width:auto">
+          {{range upto 0 23}}<option value="{{.}}" {{if eq . $.Spec.Hour}}selected{{end}}>{{printf "%02d" .}}</option>{{end}}
+        </select>
+        <span>:</span>
+        <select name="minute" aria-label="Minute" style="width:auto">
+          {{range .Minutes}}<option value="{{.}}" {{if eq . $.Spec.Minute}}selected{{end}}>{{printf "%02d" .}}</option>{{end}}
+        </select>
+      </div>
+
+      <label>Repeat</label>
+      <div class="segmented" role="radiogroup" aria-label="Repeat">
+        <label><input type="radio" name="frequency" value="daily" {{if eq .Spec.Frequency "daily"}}checked{{end}}><span>Daily</span></label>
+        <label><input type="radio" name="frequency" value="weekly" {{if eq .Spec.Frequency "weekly"}}checked{{end}}><span>Weekly</span></label>
+        <label><input type="radio" name="frequency" value="monthly" {{if eq .Spec.Frequency "monthly"}}checked{{end}}><span>Monthly</span></label>
+      </div>
+
+      <fieldset class="weekly">
+        <legend>On</legend>
+        <div class="pills">
+          {{range $i, $name := .Weekdays}}
+          <label class="pill"><input type="checkbox" name="weekdays" value="{{$i}}" {{if $.Spec.HasWeekday $i}}checked{{end}}><span>{{prefix $name 3}}</span></label>
+          {{end}}
+        </div>
+      </fieldset>
+
+      <fieldset class="monthly">
+        <legend>On day</legend>
+        <select name="month_day" style="width:auto">
+          {{range upto 1 31}}<option value="{{.}}" {{if $.Spec.OnMonthDay .}}selected{{end}}>{{.}}.</option>{{end}}
+          <option value="last" {{if .Spec.OnMonthDay -1}}selected{{end}}>last day of the month</option>
+        </select>
+      </fieldset>
+
+      <label for="timezone">Timezone</label>
+      <select id="timezone" name="timezone">
+        {{range .Timezones}}<option {{if eq . $.Spec.Timezone}}selected{{end}}>{{.}}</option>{{end}}
+      </select>
+
+      <p class="row" style="margin-top: 20px">
+        <button class="primary" type="submit">Save schedule</button>
+        <a class="button" href="/projects/{{.P.Name}}#{{.J.Section}}">Cancel</a>
+      </p>
+    </form>
+    {{if .J.ScheduleSpec}}
+    <form method="post" action="/schedules/{{.J.ID}}/delete"
+          onsubmit="return confirm('{{if .J.IsReport}}Remove this schedule? The report stays published.{{else if .J.Schedule}}Go back to the platform.toml schedule ({{.J.Schedule}})?{{else}}Remove this schedule? The job will only run when started by hand.{{end}}')">
+      <input type="hidden" name="csrf" value="{{.CSRF}}"><button class="danger" type="submit">{{if and .J.Schedule (not .J.IsReport)}}Use the platform.toml schedule{{else}}Remove schedule{{end}}</button>
+    </form>
+    {{end}}
+  </div>
+  <div class="card">
+    <h2>Preview</h2>
+    <div id="preview">{{template "schedule_preview" .Preview}}</div>
+  </div>
+</div>
+{{end}}

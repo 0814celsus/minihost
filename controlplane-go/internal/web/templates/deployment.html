@@ -1,0 +1,14 @@
+{{define "title"}}Deployment #{{.D.ID}} · {{.P.Name}}{{end}}
+{{define "content"}}
+<p class="small"><a href="/projects/{{.P.Name}}">← {{.P.Name}}</a></p>
+<div class="row">
+  <h1>Deployment #{{.D.ID}}</h1>{{badge .D.Status}}
+  {{if .Live}}<strong class="small">live</strong>{{end}}
+</div>
+<p class="sub">
+  {{if .D.CommitSHA}}<code>{{.D.ShortSHA}}</code> {{.D.CommitMessage}} · {{end}}
+  {{.D.Trigger}} · started {{ts .D.CreatedAt}} · took {{took .D.CreatedAt .D.FinishedAt}}
+</p>
+{{if .D.Error}}<p class="error">{{.D.Error}}</p>{{end}}
+{{template "log" .Log}}
+{{end}}

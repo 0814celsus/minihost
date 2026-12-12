@@ -1,0 +1,17 @@
+{{define "title"}}New project · miniHost{{end}}
+{{define "content"}}
+<h1>New project</h1>
+<p class="sub">One project is one Git repository. Its <code>platform.toml</code> declares an app, docs and jobs.</p>
+<div class="card" style="max-width: 680px">
+  {{if .Error}}<p class="error">{{.Error}}</p>{{end}}
+  <form method="post" action="/projects">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <label for="name">Name</label>
+    <input type="text" id="name" name="name" value="{{.Name}}" required pattern="[a-z0-9][a-z0-9-]{0,62}" placeholder="sales-dashboard">
+    <div class="help">Lowercase letters, digits and dashes. It becomes the URL: <code>/apps/&lt;name&gt;/</code>, <code>/docs/&lt;name&gt;/</code>.</div>
+    {{template "project_form" .Form}}
+    <label class="check" style="margin-top: 16px"><input type="checkbox" name="deploy_now" value="true" checked> Deploy right away</label>
+    <p><button class="primary" type="submit">Create project</button></p>
+  </form>
+</div>
+{{end}}

@@ -1,0 +1,55 @@
+{{define "title"}}Users · miniHost{{end}}
+{{define "content"}}
+<h1>Users</h1>
+<p class="sub">Admins manage everything. Viewers see projects shared with all users, plus the ones they're granted on the project page.
+Publishers can create projects and deploy the ones they own.
+{{if .SSO}}Single sign-on users appear here after their first login; Keycloak decides whether they're admins (role or group <code>{{.AdminRole}}</code>) or publishers (<code>{{.PublisherRole}}</code>).{{end}}</p>
+{{if .Error}}<p class="error">{{.Error}}</p>{{end}}
+<div class="card">
+  <table>
+    <tr><th>User</th><th>Role</th><th>Project access</th><th>Login</th><th></th></tr>
+    {{range .Users}}{{$me := eq .ID $.User.ID}}
+    <tr>
+      <td><strong>{{.Username}}</strong>{{if $me}} <span class="muted small">(you)</span>{{end}}
+        {{if .Email}}<br><span class="small muted">{{.Email}}</span>{{end}}</td>
+      <td>{{if .IsAdmin}}admin{{else if .IsPublisher}}publisher{{else}}viewer{{end}}
+        {{if .IsExtern}}<br><span class="small muted">people from the internet are always viewers</span>
+        {{else if .IsExternal}}<br><span class="small muted">set in Keycloak</span>
+        {{else}}
+          {{if not $me}}<br>{{template "button" (button $.CSRF (printf "/users/%d/admin" .ID) (or (and .IsAdmin "remove admin") "make admin") "link" "")}}{{end}}
+          {{if not .IsAdmin}}<br>{{template "button" (button $.CSRF (printf "/users/%d/publisher" .ID) (or (and .IsPublisher "remove publisher") "make publisher") "link" "")}}{{end}}
+        {{end}}</td>
+      <td class="small">{{if .IsAdmin}}all projects{{else}}{{or (index $.Grants .ID) "shared projects only"}}{{end}}</td>
+      <td>
+        {{if .IsExternal}}
+        <span class="small">{{if .IsExtern}}internet (public site){{else}}single sign-on{{end}}</span><br><span class="small muted">last login {{ago .LastLoginAt}}</span>
+        {{else}}
+        <span class="small">local password</span>
+        <form class="row" method="post" action="/users/{{.ID}}/password">
+          <input type="hidden" name="csrf" value="{{$.CSRF}}">
+          <input type="password" name="password" placeholder="New password" minlength="8" required style="width: 160px" autocomplete="new-password">
+          <button type="submit">Set</button>
+        </form>
+        {{end}}
+      </td>
+      <td>{{if not $me}}{{template "button" (button $.CSRF (printf "/users/%d/delete" .ID) "Delete" "danger" (printf "Delete user %s?" .Username))}}{{end}}</td>
+    </tr>
+    {{end}}
+  </table>
+</div>
+<div class="card" style="max-width: 460px">
+  <h2>Add a local user</h2>
+  {{if .SSO}}<p class="help">Normally not needed: people log in with single sign-on. Local accounts are for break-glass access{{if eq .LocalLogin "admins"}} and only work for admins{{else if eq .LocalLogin "off"}}, but password login is currently switched off{{end}}.</p>{{end}}
+  <form method="post" action="/users">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <label for="username">Username</label>
+    <input type="text" id="username" name="username" required maxlength="64" autocomplete="off">
+    <label for="password">Initial password</label>
+    <input type="password" id="password" name="password" required minlength="8" autocomplete="new-password">
+    <div class="help">Share it with them; they can change it under their account.</div>
+    <label class="check"><input type="checkbox" name="is_publisher" value="true"> Publisher (may create and deploy own projects)</label>
+    <label class="check"><input type="checkbox" name="is_admin" value="true"> Admin</label>
+    <p><button class="primary" type="submit">Add user</button></p>
+  </form>
+</div>
+{{end}}

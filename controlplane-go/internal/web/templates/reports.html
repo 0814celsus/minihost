@@ -1,0 +1,36 @@
+{{define "title"}}Reports · {{.P.Name}}{{end}}
+{{define "content"}}
+<p class="small"><a href="/">← Projects</a>{{if .Manage}} · <a href="/projects/{{.P.Name}}#reports">Manage</a>{{end}}</p>
+<h1>{{.P.Name}} reports</h1>
+<p class="sub">{{or .P.Description "Latest versions and history"}}</p>
+{{if not .Rows}}<div class="card"><p class="muted">This project has no reports yet.</p></div>{{end}}
+{{range .Rows}}
+<div class="card" id="{{.Slug}}">
+  <div class="row">
+    <h2 style="margin:0">{{.Path}}</h2>
+    <span class="badge s-none">{{.Type}}</span>
+    {{if not .Doc}}<span class="badge s-failed">not in the live version</span>{{end}}
+    <span class="spacer"></span>
+    {{if .LatestURL}}<a class="button primary" href="{{.LatestURL}}">Open latest</a>{{end}}
+  </div>
+  <p class="muted small">
+    {{if .Schedule}}{{.Schedule}}{{if not .Next.IsZero}} · next run {{.Next.Format "Mon 2 Jan, 15:04 MST"}}{{end}}{{if not .Job.Enabled}} · paused{{end}}{{else}}Not scheduled{{end}}
+  </p>
+  {{if .Versions}}
+  <details {{if eq (len $.Rows) 1}}open{{end}}>
+    <summary>{{len .Versions}} version{{plural (len .Versions)}}</summary>
+    <table style="margin-top: 8px">
+      <tr><th>Rendered</th><th>Trigger</th><th>Version</th></tr>
+      {{range $i, $v := .Versions}}
+      <tr>
+        <td><a href="{{.URL}}">{{.RenderedAt.Format "Mon 2 Jan 2006, 15:04"}}</a>{{if eq $i 0}} <span class="small muted">latest</span>{{end}}</td>
+        <td class="small">{{.Trigger}}</td>
+        <td class="small"><code>{{or .Commit "–"}}</code></td>
+      </tr>
+      {{end}}
+    </table>
+  </details>
+  {{else}}<p class="muted small">Not rendered yet.</p>{{end}}
+</div>
+{{end}}
+{{end}}

@@ -343,6 +343,9 @@ Traefik serves HTTPS with the certificate in `certs/server.crt` and `certs/serve
 
 ## Routine tasks
 
+- **Control plane in Go:** `controlplane-go/README.md` says how to switch between it and the
+  Python one, and what is different. In its container, the commands are called `minihost ...`
+  instead of `python -m app.cli ...`.
 - **Update miniHost:** `git pull && docker compose up -d --build`. Running jobs re-attach after the restart.
 - **Update R or Python or Quarto:** edit `base-images/*/Dockerfile`, run `base-images/build.sh`, then redeploy the projects.
 - **Back up:** `scripts/backup.sh` writes `/var/lib/platform/backups/platform-<time>.tar.gz`, containing a consistent SQLite snapshot plus `data/` and `sites/`. Schedule it with cron on the host and copy the tarballs and `.env` off the machine.

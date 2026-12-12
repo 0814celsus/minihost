@@ -1,0 +1,36 @@
+{{define "base.html"}}<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{block "title" .}}miniHost{{end}}</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/htmx.min.js" defer></script>
+</head>
+<body hx-headers='{"X-CSRF-Token": "{{.CSRF}}"}'>
+{{- if .User}}
+<header class="top">
+  <div class="inner">
+    <a class="brand" href="/">miniHost</a>
+    <nav>
+      <a href="/" {{if eq .Path "/"}}class="on"{{end}}>Projects</a>
+      {{- if and .User.IsAdmin (not .PublicSite)}}
+      <a href="/users" {{if .UsersPage}}class="on"{{end}}>Users</a>
+      {{- end}}
+    </nav>
+    <div class="who">
+      {{if .PublicSite}}<span>{{.User.Username}}</span>{{else}}<a href="/account">{{.User.Username}}</a>{{end}}
+      <form class="inline" method="post" action="/logout">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <button class="link" type="submit">Log out</button>
+      </form>
+    </div>
+  </div>
+</header>
+{{- end}}
+<main>
+{{block "content" .}}{{end}}
+</main>
+</body>
+</html>
+{{end}}

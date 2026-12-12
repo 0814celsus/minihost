@@ -1,0 +1,281 @@
+[
+ {
+  "name": "full",
+  "toml": "name=\"x\"\nruntime=\"r\"\n[app]\nentrypoint=\"./app//app.R\"\nidle_timeout=\"1h30m\"\nmemory=\"512M\"\nforward_access_token=true\n[[docs]]\npath=\"reports/\"\n[[docs]]\npath=\"a/b.Rmd\"\nrender_on_deploy=false\n[[jobs]]\nname=\"etl\"\ncommand=[\"Rscript\",\"etl.R\"]\nschedule=\"0 2 * * *\"\ntimeout=90\n[[jobs]]\nname=\"sh\"\ncommand=\"a && b\"\nrender_docs_after=true\n[env]\nA=\"x\"\nB=true\nC=3\nD=1.5\nE=2.0\nF=1e20\nG=1e-7\nH=100000.0\n",
+  "manifest": {
+   "runtime": "r",
+   "app": {
+    "entrypoint": "app/app.R",
+    "command": null,
+    "port": 3838,
+    "idle_timeout": 5400,
+    "memory": "512m",
+    "forward_access_token": true
+   },
+   "docs": [
+    {
+     "path": "reports",
+     "render_on_deploy": true
+    },
+    {
+     "path": "a/b.Rmd",
+     "render_on_deploy": false
+    }
+   ],
+   "jobs": [
+    {
+     "name": "etl",
+     "command": [
+      "Rscript",
+      "etl.R"
+     ],
+     "schedule": "0 2 * * *",
+     "timeout": 90,
+     "memory": "4g",
+     "render_docs_after": false
+    },
+    {
+     "name": "sh",
+     "command": [
+      "sh",
+      "-c",
+      "a && b"
+     ],
+     "schedule": null,
+     "timeout": 3600,
+     "memory": "4g",
+     "render_docs_after": true
+    }
+   ],
+   "env": {
+    "A": "x",
+    "B": "true",
+    "C": "3",
+    "D": "1.5",
+    "E": "2.0",
+    "F": "1e+20",
+    "G": "1e-07",
+    "H": "100000.0"
+   }
+  }
+ },
+ {
+  "name": "command_app",
+  "toml": "runtime=\"python\"\n[app]\ncommand=\"streamlit run x.py\"\nport=8501\n",
+  "manifest": {
+   "runtime": "python",
+   "app": {
+    "entrypoint": null,
+    "command": [
+     "sh",
+     "-c",
+     "streamlit run x.py"
+    ],
+    "port": 8501,
+    "idle_timeout": 1800,
+    "memory": "2g",
+    "forward_access_token": false
+   },
+   "docs": [],
+   "jobs": [],
+   "env": {}
+  }
+ },
+ {
+  "name": "docs_table",
+  "toml": "runtime=\"python\"\n[docs]\npath=\"report.qmd\"\n",
+  "manifest": {
+   "runtime": "python",
+   "app": null,
+   "docs": [
+    {
+     "path": "report.qmd",
+     "render_on_deploy": true
+    }
+   ],
+   "jobs": [],
+   "env": {}
+  }
+ },
+ {
+  "name": "inline",
+  "toml": "runtime=\"python\"\ndocs=[{path=\"a.ipynb\"}]\njobs=[]\n",
+  "manifest": {
+   "runtime": "python",
+   "app": null,
+   "docs": [
+    {
+     "path": "a.ipynb",
+     "render_on_deploy": true
+    }
+   ],
+   "jobs": [],
+   "env": {}
+  }
+ },
+ {
+  "name": "bad_runtime",
+  "toml": "runtime=\"julia\"",
+  "error": "runtime: must be \"r\" or \"python\""
+ },
+ {
+  "name": "bad_no_runtime",
+  "toml": "",
+  "error": "runtime: must be \"r\" or \"python\""
+ },
+ {
+  "name": "bad_nothing",
+  "toml": "runtime=\"r\"",
+  "error": "platform.toml declares nothing to run: add [app], [[docs]] or [[jobs]]"
+ },
+ {
+  "name": "bad_unknown",
+  "toml": "runtime=\"r\"\nzz=1\napps=2",
+  "error": "platform.toml: unknown key(s) apps, zz"
+ },
+ {
+  "name": "bad_app_unknown",
+  "toml": "runtime=\"r\"\n[app]\nentrypoint=\"a\"\nfoo=1",
+  "error": "[app]: unknown key(s) foo"
+ },
+ {
+  "name": "bad_app_str",
+  "toml": "runtime=\"r\"\napp=\"x\"",
+  "error": "[app] must be a table"
+ },
+ {
+  "name": "bad_app_empty",
+  "toml": "runtime=\"r\"\n[app]\nport=80",
+  "error": "[app]: set either entrypoint (Shiny) or command"
+ },
+ {
+  "name": "bad_port",
+  "toml": "runtime=\"r\"\n[app]\nentrypoint=\"a\"\nport=70000",
+  "error": "[app] port: must be an integer between 1 and 65535"
+ },
+ {
+  "name": "bad_port_s",
+  "toml": "runtime=\"r\"\n[app]\nentrypoint=\"a\"\nport=\"80\"",
+  "error": "[app] port: must be an integer between 1 and 65535"
+ },
+ {
+  "name": "bad_idle",
+  "toml": "runtime=\"r\"\n[app]\nentrypoint=\"a\"\nidle_timeout=\"soon\"",
+  "error": "[app] idle_timeout: invalid duration: 'soon' (use e.g. 90s, 30m, 1h30m)"
+ },
+ {
+  "name": "bad_mem",
+  "toml": "runtime=\"r\"\n[app]\nentrypoint=\"a\"\nmemory=\"2gb\"",
+  "error": "[app] memory: invalid memory size: '2gb' (use e.g. 512m, 2g)"
+ },
+ {
+  "name": "bad_fat",
+  "toml": "runtime=\"r\"\n[app]\nentrypoint=\"a\"\nforward_access_token=\"yes\"",
+  "error": "[app] forward_access_token: must be true or false"
+ },
+ {
+  "name": "bad_cmd_empty",
+  "toml": "runtime=\"r\"\n[app]\ncommand=[]",
+  "error": "[app] command: must be a non-empty string or list of strings"
+ },
+ {
+  "name": "bad_cmd_int",
+  "toml": "runtime=\"r\"\n[app]\ncommand=[1]",
+  "error": "[app] command: must be a non-empty string or list of strings"
+ },
+ {
+  "name": "bad_dotdot",
+  "toml": "runtime=\"r\"\n[[docs]]\npath=\"../x.qmd\"",
+  "error": "[[docs]] #1 path: must be relative to the repo root without '..' ('../x.qmd')"
+ },
+ {
+  "name": "bad_abs",
+  "toml": "runtime=\"r\"\n[[docs]]\npath=\"/x.qmd\"",
+  "error": "[[docs]] #1 path: must be relative to the repo root without '..' ('/x.qmd')"
+ },
+ {
+  "name": "bad_nopath",
+  "toml": "runtime=\"r\"\n[[docs]]\nrender_on_deploy=true",
+  "error": "[[docs]] #1 path: must be a non-empty relative path"
+ },
+ {
+  "name": "bad_csv",
+  "toml": "runtime=\"r\"\n[[docs]]\npath=\"a.csv\"",
+  "error": "[[docs]] #1 path: use a .qmd, .md, .Rmd, .ipynb or marimo .py file, or a Quarto project directory ('a.csv')"
+ },
+ {
+  "name": "bad_rmd_py",
+  "toml": "runtime=\"python\"\n[[docs]]\npath=\"a.Rmd\"",
+  "error": "[[docs]] #1: R Markdown (a.Rmd) needs runtime = \"r\""
+ },
+ {
+  "name": "bad_marimo_r",
+  "toml": "runtime=\"r\"\n[[docs]]\npath=\"a.py\"",
+  "error": "[[docs]] #1: marimo notebooks (a.py) need runtime = \"python\""
+ },
+ {
+  "name": "bad_same",
+  "toml": "runtime=\"r\"\n[[docs]]\npath=\"a.qmd\"\n[[docs]]\npath=\"a.Rmd\"",
+  "error": "[[docs]] #2: 'a.Rmd' and 'a.qmd' would publish to the same folder; rename one"
+ },
+ {
+  "name": "bad_docs_str",
+  "toml": "runtime=\"r\"\ndocs=\"x\"",
+  "error": "[[docs]] must be an array of tables"
+ },
+ {
+  "name": "bad_docs_list",
+  "toml": "runtime=\"r\"\ndocs=[\"x\"]",
+  "error": "[[docs]] #1: must be a table"
+ },
+ {
+  "name": "bad_jobs_tbl",
+  "toml": "runtime=\"r\"\n[jobs]\nname=\"a\"",
+  "error": "[[jobs]] must be an array of tables"
+ },
+ {
+  "name": "bad_job_name",
+  "toml": "runtime=\"r\"\n[[jobs]]\nname=\"Bad Name\"\ncommand=\"x\"",
+  "error": "[[jobs]] #1 name: lowercase letters, digits and dashes only"
+ },
+ {
+  "name": "bad_job_dup",
+  "toml": "runtime=\"r\"\n[[jobs]]\nname=\"a\"\ncommand=\"x\"\n[[jobs]]\nname=\"a\"\ncommand=\"y\"",
+  "error": "[[jobs]] #2: duplicate job name 'a'"
+ },
+ {
+  "name": "bad_job_cmd",
+  "toml": "runtime=\"r\"\n[[jobs]]\nname=\"a\"",
+  "error": "[[jobs]] #1 (a): command is required"
+ },
+ {
+  "name": "bad_job_sched_int",
+  "toml": "runtime=\"r\"\n[[jobs]]\nname=\"a\"\ncommand=\"x\"\nschedule=5",
+  "error": "[[jobs]] #1 (a) schedule: must be a cron string"
+ },
+ {
+  "name": "bad_job_timeout",
+  "toml": "runtime=\"r\"\n[[jobs]]\nname=\"a\"\ncommand=\"x\"\ntimeout=\"0s\"",
+  "error": "[[jobs]] #1 timeout: invalid duration: '0s' (use e.g. 90s, 30m, 1h30m)"
+ },
+ {
+  "name": "bad_env_key",
+  "toml": "runtime=\"r\"\n[[jobs]]\nname=\"a\"\ncommand=\"x\"\n[env]\n1BAD=\"x\"",
+  "error": "[env]: invalid variable name '1BAD'"
+ },
+ {
+  "name": "bad_env_list",
+  "toml": "runtime=\"r\"\n[[jobs]]\nname=\"a\"\ncommand=\"x\"\n[env]\nA=[1]",
+  "error": "[env] A: must be a scalar value"
+ },
+ {
+  "name": "bad_env_date",
+  "toml": "runtime=\"r\"\n[[jobs]]\nname=\"a\"\ncommand=\"x\"\n[env]\nA=2026-01-01",
+  "error": "[env] A: must be a scalar value"
+ },
+ {
+  "name": "bad_rod",
+  "toml": "runtime=\"r\"\n[[docs]]\npath=\"a.qmd\"\nrender_on_deploy=1",
+  "error": "[[docs]] #1 render_on_deploy: must be true or false"
+ }
+]

@@ -1,0 +1,6 @@
+{{define "button" -}}
+<form class="inline" method="post" action="{{.Action}}"{{if .Confirm}} onsubmit="return confirm('{{.Confirm}}')"{{end}}>
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <button type="submit" class="{{.Class}}">{{.Label}}</button>
+</form>
+{{- end}}

@@ -1,0 +1,64 @@
+{{define "title"}}Account · miniHost{{end}}
+{{define "content"}}
+<h1>Your account</h1>
+<p class="sub">Signed in as <strong>{{.User.Username}}</strong>{{if .User.IsAdmin}} (admin){{end}}</p>
+{{if .User.IsExternal}}
+<div class="card" style="max-width: 460px">
+  <p>Your account is managed by single sign-on{{if .User.Email}} ({{.User.Email}}){{end}}. Change your password and profile there.</p>
+  {{if .Error}}<p class="error">{{.Error}}</p>{{end}}
+</div>
+{{else}}
+<div class="card" style="max-width: 460px">
+  <h2>Change password</h2>
+  {{if .Error}}<p class="error">{{.Error}}</p>{{end}}
+  {{if .Message}}<p class="notice">{{.Message}}</p>{{end}}
+  <form method="post" action="/account/password">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <label for="current">Current password</label>
+    <input type="password" id="current" name="current" autocomplete="current-password" required>
+    <label for="new">New password</label>
+    <input type="password" id="new" name="new" autocomplete="new-password" minlength="8" required>
+    <label for="confirm">Repeat new password</label>
+    <input type="password" id="confirm" name="confirm" autocomplete="new-password" minlength="8" required>
+    <p><button class="primary" type="submit">Change password</button></p>
+  </form>
+</div>
+{{end}}
+
+{{if .CanUseAPI}}
+<div class="card" id="tokens">
+  <h2>API tokens</h2>
+  <p class="muted small">For scripts and Claude Code: send <code>Authorization: Bearer &lt;token&gt;</code> to <code>{{.APIBase}}/api/v1/…</code>. A token acts with your rights (deploying your projects, sharing them); revoke it when you no longer need it.</p>
+  {{if .NewToken}}
+  <div class="notice">
+    <p style="margin-top:0">Your new token (copy it now, it won't be shown again):</p>
+    <pre class="log" style="user-select: all">{{.NewToken}}</pre>
+    <p class="small" style="margin-bottom:0">For the Claude Code skill, save it on this machine:<br>
+      <code>mkdir -p ~/.config/platform &amp;&amp; echo '{{.NewToken}}' &gt; ~/.config/platform/token &amp;&amp; chmod 600 ~/.config/platform/token</code></p>
+  </div>
+  {{end}}
+  {{if .Tokens}}
+  <table>
+    <tr><th>Name</th><th>Token</th><th>Created</th><th>Last used</th><th>Expires</th><th></th></tr>
+    {{range .Tokens}}
+    <tr>
+      <td>{{.Name}}</td><td><code>{{.Prefix}}…</code></td>
+      <td class="small">{{ago .CreatedAt}}</td><td class="small">{{ago .LastUsedAt}}</td>
+      <td class="small">{{if .ExpiresAt.IsZero}}never{{else}}{{.ExpiresAt.Format "2006-01-02"}}{{end}}</td>
+      <td>{{template "button" (button $.CSRF (printf "/account/tokens/%d/delete" .ID) "Revoke" "link" (printf "Revoke token %s?" .Name))}}</td>
+    </tr>
+    {{end}}
+  </table>
+  {{end}}
+  <form class="row" method="post" action="/account/tokens" style="margin-top: 12px">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <input type="text" name="name" placeholder="claude-code" required maxlength="64" style="max-width: 220px" autocomplete="off">
+    <select name="days" style="width: auto">
+      <option value="30">30 days</option><option value="90" selected>90 days</option>
+      <option value="365">1 year</option><option value="0">no expiry</option>
+    </select>
+    <button type="submit">Create token</button>
+  </form>
+</div>
+{{end}}
+{{end}}

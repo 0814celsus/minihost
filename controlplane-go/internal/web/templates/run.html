@@ -1,0 +1,16 @@
+{{define "title"}}Run #{{.R.ID}} · {{.J.Name}}{{end}}
+{{define "content"}}
+<p class="small"><a href="/projects/{{.P.Name}}">← {{.P.Name}}</a> · <a href="/jobs/{{.J.ID}}">{{.J.Label}}</a></p>
+<div class="row">
+  <h1>{{.J.Label}} · run #{{.R.ID}}</h1>{{badge .R.Status}}
+  <span class="spacer"></span>
+  {{if eq .R.Status "running"}}{{template "button" (button $.CSRF (printf "/runs/%d/cancel" .R.ID) "Stop run" "danger" "Kill this run?")}}{{end}}
+  {{if .R.Finished}}{{template "button" (button $.CSRF (printf "/jobs/%d/run" .J.ID) "Run again" "" "")}}{{end}}
+</div>
+<p class="sub">
+  {{.R.Trigger}} · {{if .R.StartedAt.IsZero}}queued {{ago .R.CreatedAt}}{{else}}started {{ts .R.StartedAt}} · took {{took .R.StartedAt .R.FinishedAt}}{{end}}
+  {{with .R.ExitCode}} · exit code {{.}}{{end}}
+</p>
+{{if .R.Error}}<p class="error">{{.R.Error}}</p>{{end}}
+{{template "log" .Log}}
+{{end}}

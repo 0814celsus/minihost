@@ -1,0 +1,24 @@
+{{define "title"}}Log in · miniHost{{end}}
+{{define "content"}}
+<div class="card login">
+  <h1>Log in</h1>
+  <p class="sub">{{if .PublicSite}}Apps and reports shared with you{{else}}Apps, reports and jobs{{end}}</p>
+  {{if .Error}}<p class="error">{{.Error}}</p>{{end}}
+  {{if .SSO}}
+  <p><a class="button primary" style="display:block; text-align:center" href="/auth/oidc/login?next={{.Next}}">{{.SSOLabel}}</a></p>
+  {{end}}
+  {{if .Local}}
+  {{if .SSO}}<details {{if .LocalOpen}}open{{end}}><summary class="small muted">Local account</summary>{{end}}
+  <form method="post" action="/login">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <input type="hidden" name="next" value="{{.Next}}">
+    <label for="username">Username</label>
+    <input type="text" id="username" name="username" autocomplete="username" {{if not .SSO}}autofocus{{end}} required>
+    <label for="password">Password</label>
+    <input type="password" id="password" name="password" autocomplete="current-password" required>
+    <p><button class="{{if not .SSO}}primary{{end}}" type="submit">Log in</button></p>
+  </form>
+  {{if .SSO}}</details>{{end}}
+  {{end}}
+</div>
+{{end}}

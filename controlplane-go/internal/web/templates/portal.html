@@ -1,0 +1,39 @@
+{{define "content"}}
+<div class="row">
+  <div>
+    <h1>Projects</h1>
+    <p class="sub">{{len .Cards}} project{{plural (len .Cards)}} you can access</p>
+  </div>
+  <span class="spacer"></span>
+  {{if .CanCreate}}<a class="button primary" href="/projects/new">New project</a>{{end}}
+</div>
+{{if not .Cards}}
+<div class="card">
+  {{if .CanCreate}}
+  <p>No projects yet. <a href="/projects/new">Add your first project</a> from a Git repository that contains a <code>platform.toml</code>.</p>
+  {{else}}
+  <p>Nothing has been shared with you yet. Ask an admin to give you access to a project.</p>
+  {{end}}
+</div>
+{{end}}
+<div class="grid">
+{{range .Cards}}
+  <div class="card">
+    <div class="row">
+      <h2 style="margin:0">{{.Name}}</h2>
+      <span class="spacer"></span>
+      {{if .Manage}}<a class="small" href="/projects/{{.Name}}">Manage</a>{{end}}
+    </div>
+    {{if .Description}}<p class="muted" style="margin:0">{{.Description}}</p>{{end}}
+    <div class="row" style="margin-top:auto">
+      {{if .HasApp}}<a class="button" href="/apps/{{.Name}}/">Open app</a>{{end}}
+      {{if .HasDocs}}<a class="button" href="/docs/{{.Name}}/">Read docs</a>
+      <a class="small" href="/reports/{{.Name}}">Versions</a>{{end}}
+      {{if not (or .HasApp .HasDocs)}}<span class="muted small">{{if .CurrentDeploymentID}}{{.Jobs}} job{{plural .Jobs}}{{else}}Not deployed yet{{end}}</span>{{end}}
+    </div>
+    {{if and .Manage .HasApp}}<div class="small muted">App {{badge .AppState}}</div>{{end}}
+    {{if and .Owner (ne .Owner $.User.Username)}}<div class="small muted">by {{.Owner}}</div>{{end}}
+  </div>
+{{end}}
+</div>
+{{end}}

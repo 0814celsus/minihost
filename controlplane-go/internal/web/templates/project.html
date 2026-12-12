@@ -1,0 +1,255 @@
+{{define "title"}}{{.P.Name}} · miniHost{{end}}
+{{define "content"}}
+{{$admin := eq .Rights.Role "admin"}}
+<div class="row">
+  <div>
+    <h1>{{.P.Name}}</h1>
+    <p class="sub">{{or .P.Description .P.GitURL}}</p>
+  </div>
+  <span class="spacer"></span>
+  {{if .Rights.Deploy}}{{template "button" (button $.CSRF (printf "/projects/%s/deploy" .P.Name) (or (and .Deploying "Deploying…") "Deploy latest") "primary" "")}}{{end}}
+</div>
+
+<div class="card">
+  <dl class="kv">
+    <dt>Live version</dt>
+    <dd>{{with .Live}}<code>{{.ShortSHA}}</code> {{.CommitMessage}} · deployed {{ago .CreatedAt}} · <a href="/deployments/{{.ID}}">log</a>{{else}}<span class="muted">not deployed yet</span>{{end}}</dd>
+    <dt>Repository</dt><dd><code>{{.P.GitURL}}</code> · branch <code>{{.P.Branch}}</code></dd>
+    {{if and .Live .Manifest}}<dt>Runtime</dt><dd>{{if eq .Manifest.Runtime "r"}}R{{else}}Python{{end}} · image <code>{{.Live.ImageTag}}</code></dd>{{end}}
+    <dt>Data folder</dt><dd><code>/data</code> in every container (on the host: <code>{{.DataDir}}</code>)</dd>
+  </dl>
+</div>
+
+{{if and .Manifest .Manifest.App}}
+<div class="card" id="app">
+  <h2>App</h2>
+  {{template "app_status" .App}}
+  <p class="muted small" style="margin-bottom:0">
+    {{with .Manifest.App}}{{if .Entrypoint}}Shiny app <code>{{.Entrypoint}}</code>{{else}}<code>{{join .Command " "}}</code>{{end}}
+    · port {{.Port}} · {{.Memory}} memory · stops after {{seconds .IdleTimeout}} idle
+    {{if .ForwardAccessToken}}· gets each viewer's access token{{if not $.ForwardTokens}} (switched off on this server){{end}}{{end}}{{end}}
+  </p>
+</div>
+{{end}}
+
+{{if .Reports}}
+<div class="card" id="reports">
+  <div class="row">
+    <h2 style="margin:0">Reports</h2>
+    <span class="spacer"></span>
+    {{if .HasDocs}}<a class="small" href="/reports/{{.P.Name}}">Versions page for viewers</a>{{end}}
+  </div>
+  <table style="margin-top: 10px">
+    <tr><th>Report</th><th>Schedule</th><th>Last render</th><th></th></tr>
+    {{range .Reports}}
+    <tr>
+      <td><strong>{{.Path}}</strong> <span class="small muted">{{.Type}}</span>
+        {{if not .Doc}}<br>{{badge "failed"}} <span class="small">removed from platform.toml</span>
+        {{else if not .Doc.RenderOnDeploy}}<br><span class="small muted">not rendered on deploy</span>{{end}}</td>
+      <td class="small">{{if .Schedule}}{{.Schedule}}
+          {{if not .Job.Enabled}}<br>{{badge "disabled"}}{{else if not .Next.IsZero}}<br><span class="muted">next {{.Next.Format "Mon 2 Jan, 15:04 MST"}}</span>{{end}}
+        {{else}}<span class="muted">not scheduled</span>{{end}}</td>
+      <td>{{if .Last}}<a href="/runs/{{.Last.ID}}">{{badge .Last.Status}}</a><br><span class="small muted">{{ago .Last.CreatedAt}}</span>
+          {{else if .Versions}}{{with index .Versions 0}}<span class="small muted">{{.Trigger}}, {{.RenderedAt.Format "2 Jan 15:04"}}</span>{{end}}{{else}}<span class="muted">never</span>{{end}}</td>
+      <td class="row" style="justify-content:flex-end">
+        {{if .LatestURL}}<a class="button" href="{{.LatestURL}}">View</a>{{end}}
+        {{if .Doc}}{{template "button" (button $.CSRF (printf "/jobs/%d/run" .Job.ID) "Render now" "" "")}}{{end}}
+        <a class="button {{if not .Schedule}}primary{{end}}" href="/schedules/{{.Job.ID}}">{{if .Schedule}}Edit schedule{{else}}Schedule…{{end}}</a>
+        {{if .Schedule}}{{template "button" (button $.CSRF (printf "/jobs/%d/toggle" .Job.ID) (or (and .Job.Enabled "Pause") "Resume") "" "")}}{{end}}
+      </td>
+    </tr>
+    {{end}}
+  </table>
+</div>
+{{end}}
+
+{{if .Jobs}}
+<div class="card" id="jobs">
+  <h2>Jobs</h2>
+  <table>
+    <tr><th>Job</th><th>Schedule</th><th>Next run</th><th>Last run</th><th></th></tr>
+    {{range .Jobs}}
+    <tr>
+      <td><a href="/jobs/{{.ID}}"><strong>{{.Name}}</strong></a><br><code class="small">{{join .Command " "}}</code></td>
+      <td class="small">{{if .Spec}}{{.Spec.Describe}}{{if .Schedule}}<br><span class="muted">replaces <code>{{.Schedule}}</code> from platform.toml</span>{{end}}
+          {{else if .Schedule}}<code>{{.Schedule}}</code> <span class="muted">(platform.toml)</span>
+          {{else}}<span class="muted">manual only</span>{{end}}
+        {{if and .HasSchedule (not .Enabled)}}<br>{{badge "disabled"}}{{end}}</td>
+      <td class="small">{{if .Next.IsZero}}–{{else}}{{.Next.Format "2006-01-02 15:04 MST"}}{{end}}</td>
+      <td>{{if .Last}}<a href="/runs/{{.Last.ID}}">{{badge .Last.Status}}</a><br><span class="small muted">{{ago .Last.CreatedAt}}</span>{{else}}<span class="muted">never</span>{{end}}</td>
+      <td class="row" style="justify-content:flex-end">
+        {{template "button" (button $.CSRF (printf "/jobs/%d/run" .ID) "Run now" "" "")}}
+        <a class="button" href="/schedules/{{.ID}}">{{if .Spec}}Edit schedule{{else}}Schedule…{{end}}</a>
+        {{if .HasSchedule}}{{template "button" (button $.CSRF (printf "/jobs/%d/toggle" .ID) (or (and .Enabled "Pause") "Resume") "" "")}}{{end}}
+      </td>
+    </tr>
+    {{end}}
+  </table>
+</div>
+{{end}}
+
+<div class="card" id="deployments">
+  <h2>Deployments</h2>
+  {{if not .Deployments}}<p class="muted">None yet.</p>{{else}}
+  <table>
+    <tr><th>#</th><th>Status</th><th>Commit</th><th>Trigger</th><th>When</th><th>Took</th><th></th></tr>
+    {{range .Deployments}}{{$live := and $.Live (eq .ID $.Live.ID)}}
+    <tr>
+      <td><a href="/deployments/{{.ID}}">{{.ID}}</a></td>
+      <td>{{badge .Status}}{{if $live}} <strong class="small">live</strong>{{end}}</td>
+      <td>{{if .CommitSHA}}<code>{{.ShortSHA}}</code> <span class="small">{{shorten .CommitMessage 60}}</span>{{else}}–{{end}}</td>
+      <td class="small">{{.Trigger}}</td>
+      <td class="small">{{ago .CreatedAt}}</td>
+      <td class="small">{{took .CreatedAt .FinishedAt}}</td>
+      <td>{{if and $.Rights.Deploy (eq .Status "success") (not $live)}}{{template "button" (button $.CSRF (printf "/deployments/%d/activate" .ID) "Roll back to this" "link" (printf "Make deployment #%d live again?" .ID))}}{{end}}</td>
+    </tr>
+    {{end}}
+  </table>
+  {{end}}
+</div>
+
+<div class="card" id="sharing">
+  <div class="row">
+    <h2 style="margin:0">Sharing</h2>
+    <span class="spacer"></span>
+    <span class="small muted">you are {{if $admin}}an admin{{else if eq .Rights.Role "owner"}}the owner{{else}}a co-owner{{end}}</span>
+  </div>
+  {{if .ShareError}}<p class="error">{{.ShareError}}</p>{{end}}
+  {{if .SharedWith}}<p class="notice">{{if .Invited}}{{.SharedWith}} hasn't logged in yet. They get access at their first login.{{else}}Shared with {{.SharedWith}}.{{end}}</p>{{end}}
+
+  <form class="row" method="post" action="/projects/{{.P.Name}}/visibility" style="margin: 10px 0">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <label for="visibility" style="margin:0">Who can open it</label>
+    <select id="visibility" name="visibility" style="width:auto" onchange="this.form.submit()">
+      <option value="restricted" {{if ne .P.Visibility "all_users"}}selected{{end}}>Only the people below (and admins)</option>
+      <option value="all_users" {{if eq .P.Visibility "all_users"}}selected{{end}}>Every logged-in user{{if .PublicURL}} (not people from the internet){{end}}</option>
+    </select>
+    <noscript><button type="submit">Save</button></noscript>
+  </form>
+  {{if .PublicURL}}
+  {{if $admin}}
+  <form class="row" method="post" action="/projects/{{.P.Name}}/internet" style="margin: 0 0 10px">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <label style="margin:0"><input type="checkbox" name="internet" {{if .P.Internet}}checked{{end}} onchange="this.form.submit()">
+      Reachable from the internet at <code>{{.PublicURL}}/</code></label>
+    <noscript><button type="submit">Save</button></noscript>
+  </form>
+  {{else}}
+  <p class="small muted" style="margin: 0 0 10px">{{if .P.Internet}}Reachable from the internet at <code>{{.PublicURL}}/</code> (admins decide).{{else}}Not reachable from the internet (admins decide).{{end}}</p>
+  {{end}}
+  {{end}}
+
+  <table>
+    <tr><th>Person</th><th>Role</th><th></th></tr>
+    {{if not .HasOwner}}<tr><td colspan="3" class="small muted">No owner: admins manage this project.</td></tr>{{end}}
+    {{range .Members}}
+    <tr>
+      <td><strong>{{.Username}}</strong>{{if and .Email (ne (print .Email) .Username)}} <span class="small muted">{{.Email}}</span>{{end}}
+        {{if .Extern}} <span class="small muted">· internet{{if not $.P.Internet}}, locked out while the project isn't reachable from the internet{{end}}</span>{{end}}
+        {{if .Pending}}<br><span class="small muted">invited, gets access at first login</span>{{end}}</td>
+      <td>{{if eq .Role "owner"}}Owner{{else if .Extern}}Viewer{{else}}
+        <form class="inline" method="post" action="/projects/{{$.P.Name}}/share">
+          <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="who" value="{{.Who}}">
+          <select name="role" style="width:auto" onchange="this.form.submit()">
+            <option value="viewer" {{if eq .Role "viewer"}}selected{{end}}>Viewer</option>
+            <option value="coowner" {{if eq .Role "coowner"}}selected{{end}}>Co-owner</option>
+          </select>
+        </form>{{end}}</td>
+      <td style="text-align:right">{{if ne .Role "owner"}}
+        <form class="inline" method="post" action="/projects/{{$.P.Name}}/share/remove">
+          <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="who" value="{{.Who}}">
+          <button class="link" type="submit">Remove</button>
+        </form>{{end}}</td>
+    </tr>
+    {{end}}
+  </table>
+
+  <form class="row" method="post" action="/projects/{{.P.Name}}/share" style="margin-top: 12px">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <input type="text" name="who" list="people" placeholder="Search name, username or e-mail" required
+           autocomplete="off" style="flex: 2; min-width: 220px"
+           hx-get="/projects/{{.P.Name}}/share/search" hx-trigger="input changed delay:250ms"
+           hx-target="#people" hx-swap="outerHTML">
+    <datalist id="people"></datalist>
+    <select name="role" style="width:auto">
+      <option value="viewer">Viewer</option>
+      <option value="coowner">Co-owner</option>
+    </select>
+    <button class="primary" type="submit">Share</button>
+  </form>
+  <p class="help">Viewers can open the app and reports. Co-owners can also run jobs, edit schedules and secrets, and share{{if .Rights.Deploy}}; with the publisher role they can deploy too{{end}}.
+    {{if and .PublicURL .P.Internet}}To add someone from the internet, pick them from the search (marked "internet") or type <code>extern:</code> followed by their e-mail address; they can only be viewers.{{end}}
+    {{if .SearchFails}}Searching the Keycloak realm isn't available (the client's service account needs the role <code>view-users</code>); type the exact username or e-mail.{{end}}</p>
+
+  {{if $admin}}
+  <form class="row" method="post" action="/projects/{{.P.Name}}/owner" style="margin-top: 10px">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <label for="owner" style="margin:0" class="small">Owner</label>
+    <select id="owner" name="user_id" style="width:auto">
+      <option value="">— none (admins manage it) —</option>
+      {{range .AllUsers}}<option value="{{.ID}}" {{if $.OwnedBy .}}selected{{end}}>{{.Username}}</option>{{end}}
+    </select>
+    <button type="submit">Change owner</button>
+  </form>
+  {{end}}
+</div>
+
+<div class="card" id="secrets">
+  <h2>Secrets</h2>
+  <p class="muted small">Passed to the app, jobs and renders as environment variables. Values are stored encrypted and never shown again. Redeploy or restart the app to apply changes to a running app.</p>
+  {{if .Secrets}}
+  <table>
+    {{range .Secrets}}
+    <tr><td><code>{{.Key}}</code></td><td style="text-align:right">{{template "button" (button $.CSRF (printf "/projects/%s/secrets/%s/delete" $.P.Name .Key) "Remove" "link" (printf "Remove secret %s?" .Key))}}</td></tr>
+    {{end}}
+  </table>
+  {{end}}
+  <form method="post" action="/projects/{{.P.Name}}/secrets" style="max-width: 680px">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <div class="row" style="margin-top: 10px">
+      <input type="text" name="key" placeholder="DATABASE_URL" required style="flex:1" autocomplete="off">
+      <input type="password" name="value" placeholder="value" required style="flex:1" autocomplete="off">
+      <button type="submit">Save</button>
+    </div>
+  </form>
+</div>
+
+{{if .Rights.Deploy}}
+<div class="card" id="deploy-triggers">
+  <h2>Automatic deploys</h2>
+  <p>Polling: {{if .P.PollInterval}}every {{.P.PollInterval}} min{{if not .P.LastPolledAt.IsZero}} (last check {{ago .P.LastPolledAt}}){{end}}{{else}}<span class="muted">off</span>{{end}}</p>
+  <details>
+    <summary>Webhook</summary>
+    <dl class="kv" style="margin-top: 10px">
+      <dt>URL</dt><dd><code>{{.WebhookURL}}</code></dd>
+      <dt>Secret</dt><dd><code>{{.P.WebhookSecret}}</code> {{template "button" (button $.CSRF (printf "/projects/%s/webhook/rotate" .P.Name) "rotate" "link" "Rotate the webhook secret? Existing webhooks will stop working.")}}</dd>
+    </dl>
+    <p class="help">Gitea/GitHub: content type <code>application/json</code>, secret above (signature is checked). GitLab: put the secret in "Secret token". Only pushes to <code>{{.P.Branch}}</code> deploy.</p>
+    <p class="help">For a bare repository on this server, add a <code>hooks/post-receive</code> script:</p>
+    <pre class="log">#!/bin/sh
+curl -fsS -X POST -H "X-Platform-Token: {{.P.WebhookSecret}}" {{.WebhookURL}}</pre>
+  </details>
+</div>
+
+<div class="card" id="settings">
+  <h2>Settings</h2>
+  <form method="post" action="/projects/{{.P.Name}}/settings" style="max-width: 680px">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    {{template "project_form" .Form}}
+    <p><button class="primary" type="submit">Save settings</button></p>
+  </form>
+</div>
+{{end}}
+
+{{if .Rights.Delete}}
+<div class="card">
+  <h2>Delete project</h2>
+  <p class="muted small">Stops the app, removes jobs, deployments, images and published docs. The data folder <code>{{.DataDir}}</code> is kept.</p>
+  <form class="row" method="post" action="/projects/{{.P.Name}}/delete">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <input type="text" name="confirm" placeholder="type {{.P.Name}} to confirm" required style="max-width: 280px" autocomplete="off">
+    <button class="danger" type="submit">Delete project</button>
+  </form>
+</div>
+{{end}}
+{{end}}

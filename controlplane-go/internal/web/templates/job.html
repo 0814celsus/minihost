@@ -1,0 +1,45 @@
+{{define "title"}}{{.J.Name}} · {{.P.Name}}{{end}}
+{{define "content"}}
+<p class="small"><a href="/projects/{{.P.Name}}">← {{.P.Name}}</a></p>
+<div class="row">
+  <h1>{{.J.Label}}</h1>
+  {{if and .J.HasSchedule (not .J.Enabled)}}{{badge "disabled"}}{{end}}
+  <span class="spacer"></span>
+  {{template "button" (button $.CSRF (printf "/jobs/%d/run" .J.ID) "Run now" "primary" "")}}
+  <a class="button" href="/schedules/{{.J.ID}}">{{if .J.Spec}}Edit schedule{{else}}Schedule…{{end}}</a>
+  {{if .J.HasSchedule}}{{template "button" (button $.CSRF (printf "/jobs/%d/toggle" .J.ID) (or (and .J.Enabled "Pause schedule") "Resume schedule") "" "")}}{{end}}
+</div>
+<div class="card">
+  <dl class="kv">
+    {{if .J.IsReport}}
+    <dt>Renders</dt><dd><code>{{.J.DocPath}}</code></dd>
+    <dt>Schedule</dt><dd>{{if .J.Spec}}{{.J.Spec.Describe}}{{if not .Next.IsZero}} · next {{.Next.Format "2006-01-02 15:04 MST"}}{{end}}{{else}}not scheduled{{end}}</dd>
+    {{else}}
+    <dt>Command</dt><dd><code>{{join .J.Command " "}}</code></dd>
+    <dt>Schedule</dt><dd>{{if .J.Spec}}{{.J.Spec.Describe}}{{if .J.Schedule}} <span class="muted small">(replaces <code>{{.J.Schedule}}</code> from platform.toml)</span>{{end}}
+      {{else if .J.Schedule}}<code>{{.J.Schedule}}</code> <span class="muted small">(platform.toml)</span>{{else}}manual only{{end}}
+      {{if not .Next.IsZero}} · next {{.Next.Format "2006-01-02 15:04 MST"}}{{end}}</dd>
+    {{end}}
+    <dt>Limits</dt><dd>timeout {{seconds .J.TimeoutSeconds}} · {{.J.Memory}} memory</dd>
+    {{if .J.RenderDocsAfter}}<dt>After success</dt><dd>re-render and publish the project's Quarto docs</dd>{{end}}
+  </dl>
+</div>
+<div class="card">
+  <h2>Recent runs</h2>
+  {{if not .Runs}}<p class="muted">No runs yet.</p>{{else}}
+  <table>
+    <tr><th>#</th><th>Status</th><th>Trigger</th><th>Started</th><th>Took</th><th>Exit code</th></tr>
+    {{range .Runs}}
+    <tr>
+      <td><a href="/runs/{{.ID}}">{{.ID}}</a></td>
+      <td>{{badge .Status}}</td>
+      <td class="small">{{.Trigger}}</td>
+      <td class="small">{{ts .StartedAt}}</td>
+      <td class="small">{{took .StartedAt .FinishedAt}}</td>
+      <td>{{with .ExitCode}}{{.}}{{else}}–{{end}}</td>
+    </tr>
+    {{end}}
+  </table>
+  {{end}}
+</div>
+{{end}}

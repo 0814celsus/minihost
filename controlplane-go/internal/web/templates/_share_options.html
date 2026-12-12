@@ -1,0 +1,5 @@
+{{define "share_options" -}}
+<datalist id="people">
+{{range .}}<option value="{{.Who}}">{{if .Name}}{{.Name}}{{else}}{{.Username}}{{end}}{{if and .Email (ne .Email .Username)}} · {{.Email}}{{end}}{{if eq .Source "realm"}} · Keycloak{{else if eq .Source "extern"}} · internet{{end}}</option>
+{{end}}</datalist>
+{{- end}}

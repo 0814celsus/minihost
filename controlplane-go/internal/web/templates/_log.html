@@ -1,0 +1,21 @@
+{{/* A finished log as text, a growing one streamed with server-sent events. */}}
+{{define "log" -}}
+{{if .Finished -}}
+<pre class="log" id="log">{{.Text}}</pre>
+<script>const l = document.getElementById('log'); l.scrollTop = l.scrollHeight;</script>
+{{- else -}}
+<pre class="log" id="log"></pre>
+<script>
+  (function () {
+    const pre = document.getElementById('log');
+    const es = new EventSource({{.StreamURL}});
+    es.onmessage = (e) => {
+      const stick = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 30;
+      pre.textContent += JSON.parse(e.data);
+      if (stick) pre.scrollTop = pre.scrollHeight;
+    };
+    es.addEventListener('done', () => { es.close(); setTimeout(() => location.reload(), 500); });
+  })();
+</script>
+{{- end}}
+{{- end}}

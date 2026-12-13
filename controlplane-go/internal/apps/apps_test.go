@@ -73,7 +73,7 @@ func TestTraefikLabels(t *testing.T) {
 	for k, want := range map[string]string{
 		"traefik.http.routers.app-sales.rule":                           "PathPrefix(`/apps/sales/`)",
 		"traefik.http.middlewares.app-sales-strip.stripprefix.prefixes": "/apps/sales",
-		"traefik.http.routers.app-sales.middlewares":                    "platform-auth@file,app-sales-strip",
+		"traefik.http.routers.app-sales.middlewares":                    "platform-auth@file,app-sales-strip,app-sales-headers",
 		"traefik.http.services.app-sales.loadbalancer.server.port":      "3838",
 		"traefik.http.routers.app-sales.entrypoints":                    "websecure",
 		"traefik.http.routers.app-sales.tls":                            "true",

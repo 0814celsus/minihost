@@ -60,6 +60,7 @@ func (q *req) project(name string) (*store.Project, auth.Rights, error) {
 
 type portalCard struct {
 	*store.Project
+	URL      string // what the addresses of its app and reports start with
 	HasApp   bool
 	AppState string
 	HasDocs  bool
@@ -76,7 +77,7 @@ func portal(q *req) error {
 	var cards []portalCard
 	for i := range projects {
 		p := &projects[i]
-		c := portalCard{Project: p, HasDocs: q.s.reports.CurrentRelease(p.Name) != "", AppState: store.AppStopped}
+		c := portalCard{Project: p, URL: q.projectURL(p.Name), HasDocs: q.s.reports.CurrentRelease(p.Name) != "", AppState: store.AppStopped}
 		live, err := store.Current(q.s.DB, p)
 		if err != nil {
 			return err
@@ -156,11 +157,14 @@ func reportsPage(q *req) error {
 // activator is reached only while Traefik has no healthy route to the app's
 // container.
 func activator(q *req) error {
+	if fromElsewhere(q.r.Host, q.r.Method, q.r.Header) {
+		return errElsewhere
+	}
 	if err := q.loadUser(); err != nil {
 		return err
 	}
 	if q.user == nil {
-		return loginRequired{q.r.URL.EscapedPath()}
+		return loginRequired{q.r.URL.RequestURI()}
 	}
 	p, rights, err := q.viewable()
 	if err != nil {

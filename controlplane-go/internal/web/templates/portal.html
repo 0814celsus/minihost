@@ -26,8 +26,8 @@
     </div>
     {{if .Description}}<p class="muted" style="margin:0">{{.Description}}</p>{{end}}
     <div class="row" style="margin-top:auto">
-      {{if .HasApp}}<a class="button" href="/apps/{{.Name}}/">Open app</a>{{end}}
-      {{if .HasDocs}}<a class="button" href="/docs/{{.Name}}/">Read docs</a>
+      {{if .HasApp}}<a class="button" href="{{.URL}}/apps/{{.Name}}/">Open app</a>{{end}}
+      {{if .HasDocs}}<a class="button" href="{{.URL}}/docs/{{.Name}}/">Read docs</a>
       <a class="small" href="/reports/{{.Name}}">Versions</a>{{end}}
       {{if not (or .HasApp .HasDocs)}}<span class="muted small">{{if .CurrentDeploymentID}}{{.Jobs}} job{{plural .Jobs}}{{else}}Not deployed yet{{end}}</span>{{end}}
     </div>

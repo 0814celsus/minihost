@@ -4,7 +4,7 @@
     {{badge .State}}
     {{if and (eq .State "running") (not .LastActivity.IsZero)}}<span class="muted small">last activity {{ago .LastActivity}}</span>{{end}}
     <span class="spacer"></span>
-    <a class="button" href="/apps/{{.Project}}/">Open</a>
+    <a class="button" href="{{.URL}}">Open</a>
     {{if or (eq .State "running") (eq .State "starting")}}
       <button hx-post="/api/apps/{{.Project}}/stop" hx-swap="none" hx-on::after-request="htmx.ajax('GET', '/projects/{{.Project}}/partials/app', {target: '#app-status', swap: 'outerHTML'})">Stop</button>
     {{else}}

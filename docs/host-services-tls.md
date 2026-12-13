@@ -15,9 +15,11 @@ db-02 host
 │   ├── site "nisi-per-quack"  server_name db-02.strigo.lab  default_server
 │   │     → Quack DB server on [::1]:9494 (plain HTTP)
 │   │     cert /etc/nginx/ssl/quack/quack.crt (FreeIPA CA STRIGO.LAB, certmonger)
-│   └── site "minihost"        server_name minihost.strigo.lab
-│         → Traefik 127.0.0.1:8443 (cert certs/server.crt, miniHost local CA)
-└── Docker network "platform": app + job containers of all projects
+│   ├── site "minihost"        server_name minihost.strigo.lab
+│   │     → Traefik 127.0.0.1:8443 (cert certs/server.crt, miniHost local CA)
+│   └── site "minihost-apps"   server_name *.apps.strigo.lab (apps and reports, one name per project)
+│         → Traefik, same; cert /etc/nginx/ssl/minihost-apps/server.crt (FreeIPA profile minihostApps, certmonger)
+└── Docker network "platform-apps": app + job containers of all projects, which can't reach each other
       e.g. QUACK_REMOTE_URI = quack:192.168.31.28:443  (project platform.toml)
 ```
 

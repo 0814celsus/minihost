@@ -96,7 +96,7 @@ func VisibleProjects(q store.Q, user *store.User, where string) ([]store.Project
 // ---- forwardAuth ---------------------------------------------------------------------------
 
 var (
-	contentPath = regexp.MustCompile(`^/(apps|docs)/([^/?#]+)`)
+	contentPath = regexp.MustCompile(`^/(apps|docs)/([a-z0-9][a-z0-9-]*)(?:[/?#]|$)`)
 	// suspicious matches path tricks that could make the checked project differ
 	// from the served one.
 	suspicious = regexp.MustCompile(`(?i)(^|/)\.\.?(/|$)|%2e|%2f|%5c|\\`)
@@ -113,6 +113,13 @@ func parseContentPath(uri string) (kind, project string, ok bool) {
 		return "", "", false
 	}
 	return m[1], m[2], true
+}
+
+// ContentProject is the project whose app or report a request's URI is for; "" if
+// it is for something else.
+func ContentProject(uri string) string {
+	_, project, _ := parseContentPath(uri)
+	return project
 }
 
 // LoginURL is the login page that leads back to next.

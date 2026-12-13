@@ -186,19 +186,22 @@ func (q *req) projectJSON(p *store.Project, rights auth.Rights, full bool) (obje
 	if m == nil {
 		m = &manifest.Manifest{}
 	}
-	link := func(exists bool, path string) store.Text {
+	link := func(exists bool, address string) store.Text {
 		if !exists {
 			return ""
 		}
-		return text(base + path)
+		if strings.HasPrefix(address, "/") {
+			address = base + address
+		}
+		return text(address)
 	}
 	out := object{"name": p.Name, "description": p.Description, "git_url": p.GitURL, "branch": p.Branch, "visibility": p.Visibility,
 		"poll_interval_minutes": p.PollInterval, "live": q.deploymentJSON(live, p.Name), "deploying": q.deploymentJSON(active, p.Name),
 		"role": rights.Role,
 		"urls": object{
 			"manage":  base + "/projects/" + p.Name,
-			"app":     link(m.App != nil, "/apps/"+p.Name+"/"),
-			"docs":    link(q.s.reports.CurrentRelease(p.Name) != "", "/docs/"+p.Name+"/"),
+			"app":     link(m.App != nil, q.projectURL(p.Name)+"/apps/"+p.Name+"/"),
+			"docs":    link(q.s.reports.CurrentRelease(p.Name) != "", q.projectURL(p.Name)+"/docs/"+p.Name+"/"),
 			"reports": link(len(m.Docs) > 0, "/reports/"+p.Name),
 		}}
 	if !full {

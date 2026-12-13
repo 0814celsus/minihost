@@ -8,7 +8,7 @@
 | `controlplane` | FastAPI app and UI. Holds the SQLite database. Builds images, runs jobs and renders, starts and stops apps. It talks to the host Docker daemon through `/var/run/docker.sock`. |
 | `static` | Caddy, which serves rendered Quarto output from `/var/lib/platform/sites` (read-only). |
 
-The control plane creates project containers as siblings on the `platform` network. They are labelled `platform.kind=app|job|render` and `platform.project=<name>`.
+The control plane creates project containers as siblings on the `platform` network. (The one in Go uses `platform-apps`, where no container can reach another; its Traefik is on the host's network.) They are labelled `platform.kind=app|job|render` and `platform.project=<name>`.
 
 ## Where state lives
 
@@ -243,6 +243,51 @@ the default scope `roles` and add a **User Realm Role** mapper to its dedicated 
 groups, which miniHost reads for admins and publishers, stay in the token. If you use *client*
 roles of the miniHost client for that, add a **User Client Role** mapper for it too.
 
+## Host names for apps and reports
+
+Apps and reports run project code in the viewer's browser. If they are all on miniHost's own host
+name, the browser can't tell them apart: a script in an app can do everything on miniHost that the
+person looking at it can do, and read what that person sees in other apps. With a host name per
+project the browser keeps them apart (control plane in Go only):
+
+```
+PLATFORM_PUBLIC_URL=https://minihost.example.org
+PLATFORM_APPS_URL=https://*.apps.example.org
+```
+
+- The `*` stands for the project: `https://sales.apps.example.org/apps/sales/` and
+  `/docs/sales/`. The paths stay the same, and old links on miniHost's host name lead there.
+- Nobody logs in twice. The first click on an app goes through miniHost, which hands over a
+  session that opens this one project only. The next click renews it, at the latest after 12 hours.
+  Logging out ends all of them.
+- Everything else (project pages, the API, webhooks) stays on miniHost's host name and answers
+  404 on the others.
+- Pages can link to apps and reports of other projects, but not load anything from them, send
+  forms there or show them in a frame. This also holds for other web sites of your domain.
+
+The setting needs a DNS entry and a certificate for `*.apps.example.org`, and a reverse proxy in
+front has to pass these names on like miniHost's own, with the original `Host`. Nothing changes in
+Keycloak. To switch it off, remove `PLATFORM_APPS_URL`.
+
+The public site (below) has the same setting, `PLATFORM_PUBLIC_APPS_URL`. It needs names of its own,
+with a certificate that browsers outside trust.
+
+**With FreeIPA** for DNS and certificates, and nginx on this host:
+
+```sh
+kinit admin
+scripts/ipa-apps-host.sh apps.example.org 192.0.2.10    # DNS entry, certificate profile, permission
+kdestroy
+
+sudo mkdir -p /etc/nginx/ssl/minihost-apps
+sudo ipa-getcert request -f /etc/nginx/ssl/minihost-apps/server.crt -k /etc/nginx/ssl/minihost-apps/server.key \
+  -T minihostApps -K HTTP/apps.example.org -N CN=apps.example.org -D apps.example.org \
+  -C 'systemctl reload nginx' -w -v
+```
+
+certmonger renews the certificate by itself. Then copy miniHost's nginx site, with
+`server_name *.apps.example.org;` and this certificate.
+
 ## Public site (people from the internet)
 
 miniHost can answer on a second host name for people outside your network, e.g.
@@ -313,7 +358,9 @@ filter on that header and show nothing to an unknown or empty user. Reports unde
 | `PLATFORM_FORWARD_ACCESS_TOKENS` | `false` | keep SSO sessions' access tokens and pass them to apps that set `forward_access_token` |
 | `PLATFORM_LOCAL_LOGIN` | `all` | `all`, `admins` or `off`; applies only while single sign-on is configured |
 | `PLATFORM_PUBLIC_URL` | – | the URL users open, if it differs from the `Host` header the platform sees |
+| `PLATFORM_APPS_URL` | – | a host name per project for apps and reports, like `https://*.apps.example.org`; needs `PLATFORM_PUBLIC_URL` |
 | `PLATFORM_PUBLIC_SITE_URL` | – | public site for people from the internet; off while it or the issuer is unset |
+| `PLATFORM_PUBLIC_APPS_URL` | – | like `PLATFORM_APPS_URL`, for the public site |
 | `PLATFORM_PUBLIC_OIDC_ISSUER`, `_CLIENT_ID`, `_CLIENT_SECRET` | –, `minihost`, – | the public site's own OIDC client |
 | `PLATFORM_PUBLIC_OIDC_ADMIN_URL` | derived from the issuer | admin REST API of the public realm, for the sharing search |
 | `PLATFORM_PUBLIC_OIDC_SESSION_HOURS` | `2` | session length on the public site |
@@ -366,5 +413,5 @@ Traefik serves HTTPS with the certificate in `certs/server.crt` and `certs/serve
   audience allows, not only the service you had in mind. Keep that audience narrow. Since app code
   is trusted code anyway (see above), the app's `platform.toml` decides. Switch the server
   setting off to stop it for all apps at once.
-- Project containers run as an unprivileged user (uid 10001) with memory and CPU limits. They can reach the network, including other containers on the `platform` network.
+- Project containers run as an unprivileged user (uid 10001) with memory and CPU limits. They can reach the network, including services on this host. With the control plane in Go they can't reach each other.
 - forwardAuth denies any path it doesn't recognise, and rejects path tricks such as `..` and encoded slashes. A project that doesn't exist looks the same to viewers as a project they can't access.

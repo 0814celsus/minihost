@@ -124,12 +124,25 @@ func New(networkName, timezone string) (*Client, error) {
 	return &Client{api: api, network: networkName, timezone: timezone}, nil
 }
 
+// betweenContainers is the option of a Docker network that lets its containers
+// reach each other. With "false", only the host can reach them, and they can only
+// reach what is outside.
+const betweenContainers = "com.docker.network.bridge.enable_icc"
+
+// EnsureNetwork creates the network for the containers of all projects. They run
+// code of different people, so it keeps them apart. The host can reach them, which
+// is why Traefik is on the host's network.
 func (c *Client) EnsureNetwork(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, callTimeout)
 	defer cancel()
-	_, err := c.api.NetworkInspect(ctx, c.network, network.InspectOptions{})
+	existing, err := c.api.NetworkInspect(ctx, c.network, network.InspectOptions{})
 	if IsNotFound(err) {
-		_, err = c.api.NetworkCreate(ctx, c.network, network.CreateOptions{Driver: "bridge"})
+		_, err = c.api.NetworkCreate(ctx, c.network, network.CreateOptions{Driver: "bridge", Options: map[string]string{betweenContainers: "false"}})
+		return err
+	}
+	if err == nil && existing.Options[betweenContainers] != "false" {
+		slog.Warn("apps and jobs can reach each other on this Docker network; remove it while no app or job runs, then miniHost creates it anew",
+			"network", c.network)
 	}
 	return err
 }
@@ -183,8 +196,8 @@ func (c *Client) Start(ctx context.Context, spec Spec) (string, error) {
 		NetworkMode: container.NetworkMode(c.network),
 		Init:        &useInit,
 		Resources:   container.Resources{Memory: memory, NanoCPUs: int64(spec.CPUs * 1e9), PidsLimit: &pids},
-		// No way up from the image's user, and no forged packets on the network
-		// that all containers share.
+		// No way up from the image's user, and no forged packets on the bridge that
+		// all containers are on.
 		SecurityOpt: []string{"no-new-privileges"},
 		CapDrop:     []string{"NET_RAW", "MKNOD"},
 	}

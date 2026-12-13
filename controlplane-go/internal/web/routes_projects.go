@@ -409,7 +409,10 @@ func (q *req) reportRows(p *store.Project) ([]reportRow, error) {
 			r.Schedule = spec.Describe()
 		}
 		if r.Doc != nil && q.s.reports.Published(p.Name, d) {
-			r.LatestURL = reports.LatestURL(p.Name, d)
+			r.LatestURL = q.projectURL(p.Name) + reports.LatestURL(p.Name, d)
+		}
+		for i := range r.Versions {
+			r.Versions[i].URL = q.projectURL(p.Name) + r.Versions[i].URL
 		}
 		if r.Last, err = store.LastRun(q.s.DB, j.ID); err != nil {
 			return nil, err
@@ -449,10 +452,11 @@ type appView struct {
 	State        string
 	Error        string
 	LastActivity store.Time
+	URL          string
 }
 
 func (q *req) appView(p *store.Project) (appView, error) {
-	v := appView{Project: p.Name, State: "none"}
+	v := appView{Project: p.Name, State: "none", URL: q.projectURL(p.Name) + "/apps/" + p.Name + "/"}
 	a, err := store.AppByProject(q.s.DB, p.ID)
 	if err != nil || a == nil {
 		return v, err

@@ -234,10 +234,12 @@ func (b *browser) get(path string, headers ...string) answer {
 
 var csrfField = regexp.MustCompile(`name="csrf" value="([^"]+)"`)
 
-func (b *browser) csrf() string {
+func (b *browser) csrf() string { return b.csrfOf(sessionCookie) }
+
+func (b *browser) csrfOf(cookie string) string {
 	b.p.t.Helper()
 	r, _ := http.NewRequest("GET", b.base, nil)
-	r.AddCookie(&http.Cookie{Name: sessionCookie, Value: b.cookies[sessionCookie]})
+	r.AddCookie(&http.Cookie{Name: cookie, Value: b.cookies[cookie]})
 	s, _ := b.p.readSession(r)
 	return s.CSRF
 }

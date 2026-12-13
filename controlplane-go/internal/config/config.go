@@ -26,6 +26,10 @@ type Config struct {
 	// PublicURL is the base URL users reach the platform at. Only needed when it
 	// can't be derived from the request (OIDC redirect URIs).
 	PublicURL string
+	// AppsURL has the host names of apps and reports, one per project, with "*" in
+	// place of the project: https://*.apps.example.org. Recommended; see package
+	// site. Empty: they are on PublicURL's. Needs PublicURL.
+	AppsURL string
 
 	// Single sign-on with an OIDC provider such as Keycloak (off when the issuer is unset).
 	OIDCIssuer        string
@@ -46,7 +50,9 @@ type Config struct {
 
 	// Public site for people outside the LAN (off unless both URL and issuer are
 	// set); see package site.
-	PublicSiteURL          string
+	PublicSiteURL string
+	// PublicAppsURL is for the public site what AppsURL is for the internal one.
+	PublicAppsURL          string
 	PublicOIDCIssuer       string
 	PublicOIDCClientID     string
 	PublicOIDCClientSecret string
@@ -137,7 +143,8 @@ func Load() (*Config, error) {
 		SecretKey:         str("SECRET_KEY", "change-me"),
 		CookieSecure:      boolean("COOKIE_SECURE", false),
 		SessionMaxAgeDays: integer("SESSION_MAX_AGE_DAYS", 14),
-		PublicURL:         str("PUBLIC_URL", ""),
+		PublicURL:         strings.TrimRight(str("PUBLIC_URL", ""), "/"),
+		AppsURL:           strings.TrimRight(str("APPS_URL", ""), "/"),
 
 		OIDCIssuer:          str("OIDC_ISSUER", ""),
 		OIDCClientID:        str("OIDC_CLIENT_ID", "platform"),
@@ -150,7 +157,8 @@ func Load() (*Config, error) {
 		ForwardAccessTokens: boolean("FORWARD_ACCESS_TOKENS", false),
 		LocalLogin:          str("LOCAL_LOGIN", "all"),
 
-		PublicSiteURL:          str("PUBLIC_SITE_URL", ""),
+		PublicSiteURL:          strings.TrimRight(str("PUBLIC_SITE_URL", ""), "/"),
+		PublicAppsURL:          strings.TrimRight(str("PUBLIC_APPS_URL", ""), "/"),
 		PublicOIDCIssuer:       str("PUBLIC_OIDC_ISSUER", ""),
 		PublicOIDCClientID:     str("PUBLIC_OIDC_CLIENT_ID", "minihost"),
 		PublicOIDCClientSecret: str("PUBLIC_OIDC_CLIENT_SECRET", ""),
@@ -201,7 +209,36 @@ func Load() (*Config, error) {
 	default:
 		errs = append(errs, fmt.Errorf("PLATFORM_LOCAL_LOGIN: use all, admins or off, not %q", c.LocalLogin))
 	}
-	return c, errors.Join(errs...)
+	return c, errors.Join(append(errs, c.checkAppsURLs())...)
+}
+
+// checkAppsURLs refuses settings with which the separation wouldn't work.
+func (c *Config) checkAppsURLs() error {
+	check := func(name, pattern, main, mainName string) error {
+		if pattern == "" {
+			return nil
+		}
+		u, err := url.Parse(pattern)
+		if err != nil || u.Scheme != "http" && u.Scheme != "https" || u.User != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != "" ||
+			!strings.HasPrefix(u.Host, "*.") || u.Hostname() == "*." || strings.Count(pattern, "*") != 1 {
+			return fmt.Errorf("%s: use the form https://*.apps.example.org, with the * for the project, not %q", name, pattern)
+		}
+		if hostOf(main) == "" {
+			return fmt.Errorf("%s needs %s, the address of miniHost itself", name, mainName)
+		}
+		for _, other := range []string{c.PublicURL, c.PublicSiteURL} {
+			if strings.HasSuffix(hostOf(other), strings.TrimPrefix(hostOf(pattern), "*")) {
+				return fmt.Errorf("%s: %s would be the address of a project", name, other)
+			}
+		}
+		return nil
+	}
+	err := errors.Join(check("PLATFORM_APPS_URL", c.AppsURL, c.PublicURL, "PLATFORM_PUBLIC_URL"),
+		check("PLATFORM_PUBLIC_APPS_URL", c.PublicAppsURL, c.PublicSiteURL, "PLATFORM_PUBLIC_SITE_URL"))
+	if err == nil && c.AppsURL != "" && hostOf(c.AppsURL) == hostOf(c.PublicAppsURL) {
+		return errors.New("PLATFORM_APPS_URL and PLATFORM_PUBLIC_APPS_URL need different host names")
+	}
+	return err
 }
 
 // Location is the platform's timezone.
@@ -229,6 +266,18 @@ func (c *Config) PublicSiteHost() string {
 // InternalSiteHost is the lower-case host name of the internal site, "" when
 // PLATFORM_PUBLIC_URL isn't set.
 func (c *Config) InternalSiteHost() string { return hostOf(c.PublicURL) }
+
+// AppsHosts is the pattern of the host names of apps and reports on the internal
+// or the public site, like "*.apps.example.org"; "" when they are on the site's own.
+func (c *Config) AppsHosts(public bool) string {
+	switch {
+	case !public:
+		return hostOf(c.AppsURL)
+	case c.PublicSiteEnabled():
+		return hostOf(c.PublicAppsURL)
+	}
+	return ""
+}
 
 func hostOf(address string) string {
 	u, err := url.Parse(address)

@@ -45,6 +45,8 @@ type Server struct {
 	signer  *crypt.Signer
 	mux     *http.ServeMux
 
+	handoffs handoffs // from a site to the projects' host names
+
 	closing   chan struct{} // closed at shutdown: ends log streams
 	closeOnce sync.Once
 }
@@ -66,6 +68,7 @@ func (s *Server) routes() {
 	})
 	s.mux.Handle("GET /static/{file}", staticFiles())
 	s.authRoutes()
+	s.projectHostRoutes()
 	s.contentRoutes()
 	s.projectRoutes()
 	s.userRoutes()
@@ -76,12 +79,13 @@ func (s *Server) routes() {
 
 // req is one request and everything known about who sent it.
 type req struct {
-	s       *Server
-	w       http.ResponseWriter
-	r       *http.Request
-	site    string
-	session session
-	user    *store.User // nil: not logged in
+	s           *Server
+	w           http.ResponseWriter
+	r           *http.Request
+	site        string
+	hostProject string // whose host name this is; "" on the site's own
+	session     session
+	user        *store.User // nil: not logged in
 }
 
 // httpError is an error for the person (or script) that sent the request.
@@ -150,7 +154,8 @@ func (s *Server) handleRaw(pattern string, h handler) {
 
 // serve runs a handler and turns its error into a response.
 func (s *Server) serve(w http.ResponseWriter, r *http.Request, h handler) {
-	q := &req{s: s, r: r, site: site.Of(s.Cfg, r)}
+	q := &req{s: s, r: r}
+	q.site, q.hostProject = site.Of(s.Cfg, r)
 	var before []byte
 	q.session, before = s.readSession(r)
 	q.w = &headerHook{ResponseWriter: w, hook: func(h http.Header) {
@@ -198,15 +203,18 @@ func (w *headerHook) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// On the public site, answer 404 for everything a viewer doesn't need: no admin
-	// pages, API, webhooks or local password login.
-	// And nowhere may a browser ask what only Traefik asks: the answer has the
-	// viewer's access token.
-	if site.Of(s.Cfg, r) == site.Public && !site.RouteAllowed(r.Method, r.URL.Path) ||
-		r.URL.Path == site.VerifyPath && site.Direct(s.Cfg, r) {
+	// pages, API, webhooks or local password login. Projects' host names have even
+	// less. And nowhere may a browser ask what only Traefik asks: the answer has
+	// the viewer's access token.
+	where, project := site.Of(s.Cfg, r)
+	if !site.RouteAllowed(where, project, r.Method, r.URL.Path) || r.URL.Path == site.VerifyPath && site.Direct(s.Cfg, r) {
 		http.Error(w, "Not found", http.StatusNotFound)
 		return
 	}
 	protect(w.Header(), r.URL.Path)
+	if s.otherHost(w, r, where, project) {
+		return
+	}
 	if _, pattern := s.mux.Handler(r); pattern != "" {
 		s.mux.ServeHTTP(w, r)
 		return
@@ -361,17 +369,21 @@ func (q *req) hostBase() string {
 	return scheme + "://" + q.r.Host
 }
 
-// base is the URL that links back to us start with, on the site the request came
-// in on.
+// base is the URL that links back to us start with: that of the site the request
+// came in on, also on a project's host name.
 func (q *req) base() string {
-	base := q.s.Cfg.PublicURL
-	if q.site == site.Public {
-		base = q.s.Cfg.PublicSiteURL
+	if base := q.s.siteURL(q.site); base != "" {
+		return base
 	}
-	if base == "" {
-		base = q.hostBase()
+	return q.hostBase()
+}
+
+// siteURL is the configured URL of a site; "" if there is none.
+func (s *Server) siteURL(where string) string {
+	if where == site.Public {
+		return strings.TrimRight(s.Cfg.PublicSiteURL, "/")
 	}
-	return strings.TrimRight(base, "/")
+	return strings.TrimRight(s.Cfg.PublicURL, "/")
 }
 
 // ---- responses ---------------------------------------------------------------------------

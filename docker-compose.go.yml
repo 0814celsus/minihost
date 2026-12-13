@@ -4,23 +4,50 @@
 #   docker compose -f docker-compose.yml -f docker-compose.go.yml up -d --build
 #   docker compose -f docker-compose.yml up -d        # back to Python
 #
+# Stop running apps before you go back: the Python version's Traefik can't reach
+# them where they are now. They start again when someone opens them.
+#
 # To make Go the default for every `docker compose` command here, put
 # COMPOSE_FILE=docker-compose.yml:docker-compose.go.yml into .env.
 #
-# Two more things differ, both so that an app that was broken into can't reach
-# further: Traefik keeps the platform's session cookie from the apps
-# (traefik/dynamic.go.yml), and the control plane and the server that has all
-# reports are on a network of their own. Only Traefik is on both.
+# Three more things differ, all so that an app that was broken into can't reach
+# further:
+#  - Traefik keeps the platform's session cookie from the apps
+#    (traefik/dynamic.go.yml).
+#  - Apps, jobs and renders are on platform-apps, a network where no container can
+#    reach another one. (The control plane creates it.) That would include Traefik,
+#    so it is on the host's network, from where it reaches them all.
+#  - The control plane and the server that has all reports are on a network of
+#    their own, where no project's container is.
 services:
   traefik:
+    network_mode: host
+    networks: !reset []
+    ports: !reset []
+    # as in docker-compose.yml, except for the addresses and the apps' network
+    command:
+      - --entrypoints.web.address=:${PLATFORM_HTTP_PORT:-80}
+      - --entrypoints.web.http.redirections.entrypoint.to=:${PLATFORM_PUBLIC_HTTPS_PORT:-443}
+      - --entrypoints.web.http.redirections.entrypoint.scheme=https
+      - --entrypoints.web.http.redirections.entrypoint.permanent=true
+      - --entrypoints.websecure.address=${PLATFORM_HTTPS_BIND:-}:${PLATFORM_HTTPS_PORT:-443}
+      - --providers.docker.exposedbydefault=false
+      - --providers.docker.network=platform-apps
+      - --providers.file.filename=/etc/traefik/dynamic.yml
+      - --providers.file.watch=true
+      - --log.level=INFO
+      - --accesslog=true
     volumes:
       - ./traefik/dynamic.go.yml:/etc/traefik/dynamic.yml:ro
-    networks: [platform, core]
 
   controlplane:
     build: ./controlplane-go
     image: platform/controlplane-go:latest
+    environment:
+      PLATFORM_DOCKER_NETWORK: platform-apps # for the containers of projects
     networks: !override [core]
+    # where Traefik asks whether a request may pass, see traefik/dynamic.go.yml
+    ports: ["127.0.0.1:18000:8000"]
     labels:
       traefik.docker.network: platform-core
 

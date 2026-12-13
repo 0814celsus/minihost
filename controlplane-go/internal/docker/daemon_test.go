@@ -2,6 +2,7 @@ package docker_test
 
 import (
 	"context"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -89,6 +90,33 @@ func TestDaemon(t *testing.T) {
 	if !res.OK() || !strings.Contains(log, "NoNewPrivs:\t1") || !strings.Contains(log, "4096") {
 		t.Errorf("%+v %q", res, log)
 	}
+
+	// containers can't reach each other, but the host can reach them
+	listening := spec("sleep 60")
+	listening.Command = []string{"python3", "-m", "http.server", "8080"}
+	server, err := c.Start(ctx, listening)
+	must(err)
+	details, err := client.NewClientWithOpts(client.FromEnv, client.WithAPIVersionNegotiation())
+	must(err)
+	info, err := details.ContainerInspect(ctx, server)
+	must(err)
+	address := info.NetworkSettings.Networks[network].IPAddress
+	reached := false
+	for range 50 {
+		if conn, err := net.DialTimeout("tcp", address+":8080", time.Second); err == nil {
+			_ = conn.Close()
+			reached = true
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if !reached {
+		t.Error("the host can't reach the container")
+	}
+	if res, log := result("timeout 3 bash -c 'exec 3<>/dev/tcp/"+address+"/8080' && echo reached", time.Minute); res.OK() || strings.Contains(log, "reached") {
+		t.Errorf("containers can reach each other: %+v %q", res, log)
+	}
+	must(c.Remove(ctx, server))
 
 	// an image that brings its own routes
 	api, err := client.NewClientWithOpts(client.FromEnv, client.WithAPIVersionNegotiation())

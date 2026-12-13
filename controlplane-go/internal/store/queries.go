@@ -2,6 +2,7 @@ package store
 
 import (
 	"strings"
+	"time"
 
 	"github.com/jmoiron/sqlx"
 )
@@ -451,4 +452,19 @@ func UpdateOIDCToken(q Q, t *OIDCToken) error {
 
 func DeleteOIDCToken(q Q, id string) error {
 	return exec(q, "DELETE FROM oidc_tokens WHERE id = ?", id)
+}
+
+// EndSession makes a session invalid everywhere, also for a copy of its cookie.
+// After expires the cookie is too old anyway and nothing has to be remembered.
+func EndSession(q Q, id string, expires time.Time) error {
+	if err := exec(q, "DELETE FROM ended_sessions WHERE expires_at < ?", time.Now().Unix()); err != nil {
+		return err
+	}
+	return exec(q, "INSERT OR REPLACE INTO ended_sessions (id, expires_at) VALUES (?, ?)", id, expires.Unix())
+}
+
+func SessionEnded(q Q, id string) (bool, error) {
+	var n int
+	err := q.Get(&n, "SELECT count(*) FROM ended_sessions WHERE id = ?", id)
+	return n > 0, err
 }

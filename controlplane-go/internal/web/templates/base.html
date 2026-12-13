@@ -11,19 +11,21 @@
 {{- if .User}}
 <header class="top">
   <div class="inner">
-    <a class="brand" href="/">miniHost</a>
+    <a class="brand" href="{{.Main}}/">miniHost</a>
     <nav>
-      <a href="/" {{if eq .Path "/"}}class="on"{{end}}>Projects</a>
+      <a href="{{.Main}}/" {{if eq .Path "/"}}class="on"{{end}}>Projects</a>
       {{- if and .User.IsAdmin (not .PublicSite)}}
-      <a href="/users" {{if .UsersPage}}class="on"{{end}}>Users</a>
+      <a href="{{.Main}}/users" {{if .UsersPage}}class="on"{{end}}>Users</a>
       {{- end}}
     </nav>
     <div class="who">
-      {{if .PublicSite}}<span>{{.User.Username}}</span>{{else}}<a href="/account">{{.User.Username}}</a>{{end}}
+      {{if .PublicSite}}<span>{{.User.Username}}</span>{{else}}<a href="{{.Main}}/account">{{.User.Username}}</a>{{end}}
+      {{- if not .Main}}
       <form class="inline" method="post" action="/logout">
         <input type="hidden" name="csrf" value="{{.CSRF}}">
         <button class="link" type="submit">Log out</button>
       </form>
+      {{- end}}
     </div>
   </div>
 </header>

@@ -95,6 +95,9 @@ func command(m *manifest.Manifest) []string {
 	return []string{"shiny", "run", "--host", "0.0.0.0", "--port", strconv.Itoa(a.Port), *a.Entrypoint}
 }
 
+// traefikLabels sets up the app's route. The header that is removed would let an
+// app's service worker take over the pages of all apps in a viewer's browser,
+// instead of only its own.
 func traefikLabels(project string, port int, network string) map[string]string {
 	r := "app-" + project
 	return map[string]string{
@@ -104,9 +107,10 @@ func traefikLabels(project string, port int, network string) map[string]string {
 		"traefik.http.routers." + r + ".entrypoints":                    "websecure",
 		"traefik.http.routers." + r + ".tls":                            "true",
 		"traefik.http.routers." + r + ".priority":                       "100",
-		"traefik.http.routers." + r + ".middlewares":                    "platform-auth@file," + r + "-strip",
+		"traefik.http.routers." + r + ".middlewares":                    "platform-auth@file," + r + "-strip," + r + "-headers",
 		"traefik.http.middlewares." + r + "-strip.stripprefix.prefixes": "/apps/" + project,
-		"traefik.http.services." + r + ".loadbalancer.server.port":      strconv.Itoa(port),
+		"traefik.http.middlewares." + r + "-headers.headers.customresponseheaders.Service-Worker-Allowed": "",
+		"traefik.http.services." + r + ".loadbalancer.server.port":                                        strconv.Itoa(port),
 	}
 }
 

@@ -112,10 +112,17 @@ type page struct {
 	CSRF       string
 	PublicSite bool
 	Path       string
+	// Main starts the addresses of the control plane's pages: "" except on a
+	// project's host name.
+	Main string
 }
 
 func (q *req) page() page {
-	return page{User: q.user, CSRF: q.csrf(), PublicSite: q.site == site.Public, Path: q.r.URL.Path}
+	p := page{User: q.user, CSRF: q.csrf(), PublicSite: q.site == site.Public, Path: q.r.URL.Path}
+	if q.hostProject != "" {
+		p.Main = q.base()
+	}
+	return p
 }
 
 // UsersPage reports whether the "Users" entry of the menu is the current one.

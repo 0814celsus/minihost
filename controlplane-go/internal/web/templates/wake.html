@@ -7,7 +7,7 @@
     {{if .Error}}<pre class="log" style="text-align:left; max-height: 40vh">{{.Error}}</pre>{{end}}
     <p class="row" style="justify-content:center">
       <button class="primary" id="retry">Try again</button>
-      {{if .Manage}}<a class="button" href="/projects/{{.Project}}/app/logs">Full logs</a>{{end}}
+      {{if .Manage}}<a class="button" href="{{.Main}}/projects/{{.Project}}/app/logs">Full logs</a>{{end}}
     </p>
   {{else}}
     <div class="spinner"></div>

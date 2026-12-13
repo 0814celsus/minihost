@@ -29,6 +29,10 @@ const baseRevision = "0007"
 // table cascades to every row that references it.
 var migrations []struct{ revision, sql string }
 
+// extraTables are only of use to this program. They aren't a new revision, because
+// the Python control plane refuses those; it doesn't mind a table it doesn't know.
+const extraTables = `CREATE TABLE IF NOT EXISTS ended_sessions (id TEXT PRIMARY KEY, expires_at INTEGER NOT NULL) WITHOUT ROWID`
+
 // Q runs queries: either the database itself or a transaction.
 type Q interface {
 	Get(dest any, query string, args ...any) error
@@ -95,7 +99,7 @@ func (db *DB) migrate() error {
 	if revision > latest {
 		return fmt.Errorf("schema revision %s is newer than this version of miniHost (%s)", revision, latest)
 	}
-	return nil
+	return exec(db, extraTables)
 }
 
 func (db *DB) apply(revision, statements string) error {

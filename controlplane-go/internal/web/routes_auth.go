@@ -4,6 +4,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -72,12 +73,15 @@ func (q *req) loginPage(status int, next, errText string, showLocal bool) error 
 }
 
 func loginForm(q *req) error {
+	if q.hostProject != "" {
+		return q.beginOnProjectHost()
+	}
 	query := q.r.URL.Query()
 	next, local := safeNext(query.Get("next")), truthy(query.Get("local"))
 	if q.user != nil {
 		return q.redirect(next)
 	}
-	if hint, err := q.r.Cookie(loginHintCookie); err == nil && hint.Value == "oidc" && q.provider() != nil &&
+	if hint, err := q.r.Cookie(q.s.cookieName(loginHintCookie)); err == nil && hint.Value == "oidc" && q.provider() != nil &&
 		!local && !truthy(query.Get("logged_out")) {
 		return q.redirect("/auth/oidc/login?next=" + auth.Quote(next)) // this browser uses single sign-on: skip the login page
 	}
@@ -108,7 +112,9 @@ func passwordLogin(q *req) error {
 	if err := store.UpdateUser(q.s.DB, u); err != nil {
 		return err
 	}
-	q.logIn(u, "local", 0)
+	if err := q.logIn(u, "local", 0); err != nil {
+		return err
+	}
 	return q.redirect(next)
 }
 
@@ -177,24 +183,28 @@ func oidcCallback(q *req) error {
 		return err
 	}
 	q.s.tokens.Discard(q.session.TokenID) // of a session this one replaces
-	q.logIn(u, "oidc", p.SessionLength())
+	if err := q.logIn(u, "oidc", p.SessionLength()); err != nil {
+		return err
+	}
 	q.session.IDToken, q.session.TokenID = tokens.ID, tokenID
-	http.SetCookie(q.w, &http.Cookie{Name: loginHintCookie, Value: "oidc", Path: "/", MaxAge: 365 * 86400, HttpOnly: true,
-		SameSite: http.SameSiteLaxMode, Secure: q.s.Cfg.CookieSecure})
+	q.setCookie(loginHintCookie, "oidc", 365*24*time.Hour)
 	return q.redirect(next)
 }
+
+const loggedOut = "/login?logged_out=1"
 
 func logout(q *req) error {
 	old := q.session
 	q.s.tokens.Discard(old.TokenID)
-	q.session, q.user = session{}, nil
-	const done = "/login?logged_out=1"
+	if err := q.endSession(); err != nil {
+		return err
+	}
 	if p := q.provider(); p != nil && old.Via == "oidc" {
-		if to := p.LogoutURL(q.r.Context(), old.IDToken, q.base()+done); to != "" {
+		if to := p.LogoutURL(q.r.Context(), old.IDToken, q.base()+loggedOut); to != "" {
 			return q.redirect(to)
 		}
 	}
-	return q.redirect(done)
+	return q.redirect(loggedOut)
 }
 
 // ---- account ----------------------------------------------------------------------------
@@ -240,7 +250,9 @@ func changePassword(q *req) error {
 	if err := setPassword(q.s.DB, u, password); err != nil {
 		return err
 	}
-	q.logIn(u, "local", 0) // all other sessions are over
+	if err := q.logIn(u, "local", 0); err != nil { // all other sessions are over
+		return err
+	}
 	return q.accountPage(200, accountPage{Message: "Password changed."})
 }
 
@@ -295,8 +307,8 @@ func (q *req) browserRedirect(path string) error {
 	return nil
 }
 
-// ownCookies is the prefix of the platform's cookies.
-const ownCookies = "platform_"
+// ownCookies are the prefixes of the platform's cookies, see cookieName.
+var ownCookies = []string{"platform_", "__host-platform_"}
 
 // appCookies returns the Cookie header without the platform's own cookies. Apps
 // must not see them: with a viewer's session, an app (or someone who broke into
@@ -304,7 +316,9 @@ const ownCookies = "platform_"
 func appCookies(h http.Header) string {
 	var keep []string
 	for part := range strings.SplitSeq(strings.Join(h.Values("Cookie"), ";"), ";") {
-		if part = strings.TrimSpace(part); part != "" && !strings.HasPrefix(strings.ToLower(part), ownCookies) {
+		part = strings.TrimSpace(part)
+		ours := slices.ContainsFunc(ownCookies, func(prefix string) bool { return strings.HasPrefix(strings.ToLower(part), prefix) })
+		if part != "" && !ours {
 			keep = append(keep, part)
 		}
 	}
@@ -313,7 +327,21 @@ func appCookies(h http.Header) string {
 
 // forwardAuth decides about access to /apps/<project>/ and /docs/<project>/.
 func forwardAuth(q *req) error {
-	uri := q.r.Header.Get("X-Forwarded-Uri")
+	uri, method := q.r.Header.Get("X-Forwarded-Uri"), q.r.Header.Get("X-Forwarded-Method")
+	if project := auth.ContentProject(uri); project != "" && project != q.hostProject {
+		if base := q.projectURL(project); base != "" { // nothing is served here, but old links go on working
+			if !reads(method) {
+				return q.text(403, "Forbidden")
+			}
+			q.w.Header().Set("Location", base+uri)
+			q.w.WriteHeader(http.StatusFound)
+			return nil
+		}
+	}
+	if fromElsewhere(q.r.Header.Get("X-Forwarded-Host"), method, q.r.Header) {
+		slog.Info("refused a request that a page of another host name made", "uri", uri, "origin", q.r.Header.Get("Origin"))
+		return q.text(403, errElsewhere.msg)
+	}
 	d, err := auth.Decide(q.s.DB, q.s.Cfg, q.user, uri, q.wantsHTML(), q.site)
 	if err != nil {
 		return err
@@ -340,6 +368,9 @@ func forwardAuth(q *req) error {
 			// The app needs the viewer's access token, but this session has none
 			// (logged in before it was kept, or the provider's session ended): log in
 			// again, which is silent while the Keycloak session is alive.
+			if q.hostProject != "" {
+				return q.browserRedirect("/login?renew=1&next=" + auth.Quote(uri))
+			}
 			return q.browserRedirect("/auth/oidc/login?next=" + auth.Quote(uri))
 		}
 	}
